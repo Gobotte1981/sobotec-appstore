@@ -148,6 +148,20 @@ jobs:
               print(kind)
               print('\n'.join(line for line in result.splitlines() if line.startswith(('notBefore=','notAfter='))))
           PY
+          python3 - "$TMP/profile.plist" "$TMP/certs.pem" <<'PY'
+          import plistlib,sys,re,ssl,hashlib,subprocess
+          p=plistlib.load(open(sys.argv[1],'rb'))
+          expected={hashlib.sha256(c).digest() for c in p['DeveloperCertificates']}
+          certs=re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----',open(sys.argv[2]).read(),re.S)
+          matches=[c for c in certs if hashlib.sha256(ssl.PEM_cert_to_DER_cert(c)).digest() in expected]
+          print("Profile certificate matches imported certificate:", bool(matches))
+          if not matches:
+              sys.exit("P12 certificate does not match the provisioning profile. Export the correct Apple Distribution P12 or regenerate profiles for the correct certificate.")
+          for c in matches:
+              result=subprocess.check_output(['openssl','x509','-noout','-issuer','-text'],input=c.encode()).decode()
+              print("Apple distribution extension present:", '1.2.840.113635.100.6.1.4' in result)
+              print("Code signing usage present:", 'Code Signing' in result)
+          PY
           echo "Checking distribution identity and certificate trust"
           ID=$(security find-identity -v -p codesigning "$KC" | awk '/Apple Distribution|iPhone Distribution/{print $2;exit}')
           if [ -z "$ID" ]; then
