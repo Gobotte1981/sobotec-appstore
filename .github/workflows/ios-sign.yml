@@ -128,7 +128,20 @@ jobs:
           PASS=$(openssl rand -hex 24)
           security create-keychain -p "$PASS" "$KC"
           security unlock-keychain -p "$PASS" "$KC"
-          security import "$TMP/cert.p12" -k "$KC" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          echo "Checking P12 password on runner"
+          export CERT_PASSWORD
+          if ! openssl pkcs12 -in "$TMP/cert.p12" -passin env:CERT_PASSWORD -noout; then
+            echo "::error::P12 validation failed on runner. Check both GitHub secrets."
+            exit 1
+          fi
+          echo "P12 password verified on runner"
+          openssl pkcs12 -in "$TMP/cert.p12" -passin env:CERT_PASSWORD -nodes -out "$TMP/identity.pem"
+          export IMPORT_PASSWORD="$(openssl rand -hex 24)"
+          openssl pkcs12 -export -in "$TMP/identity.pem" -out "$TMP/compatible.p12" -passout env:IMPORT_PASSWORD -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+          rm -f "$TMP/identity.pem"
+          security import "$TMP/compatible.p12" -f pkcs12 -k "$KC" -P "$IMPORT_PASSWORD" -T /usr/bin/codesign
+          unset IMPORT_PASSWORD
+          echo "Compatible P12 imported"
           echo "Configuring signing keychain"
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASS" "$KC" >/dev/null || { echo "::error::Cannot configure private key access"; exit 1; }
