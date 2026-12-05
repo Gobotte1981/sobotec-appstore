@@ -132,6 +132,22 @@ jobs:
           echo "Configuring signing keychain"
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASS" "$KC" >/dev/null || { echo "::error::Cannot configure private key access"; exit 1; }
+          echo "Installing Apple WWDR intermediate certificates"
+          for G in G3 G4 G6; do
+            curl --fail --silent --show-error --location "https://www.apple.com/certificateauthority/AppleWWDRCA${G}.cer" -o "$TMP/wwdr-$G.cer"
+            security import "$TMP/wwdr-$G.cer" -k "$KC"
+          done
+          echo "Checking imported certificate type and validity"
+          security find-certificate -a -p "$KC" > "$TMP/certs.pem"
+          python3 - "$TMP/certs.pem" <<'PY'
+          import re,sys,subprocess
+          for cert in re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----',open(sys.argv[1]).read(),re.S):
+              result=subprocess.check_output(['openssl','x509','-noout','-subject','-issuer','-dates'],input=cert.encode()).decode()
+              subject=result.splitlines()[0]
+              kind=next((k for k in ['Apple Distribution','iPhone Distribution','Apple Development','iPhone Developer','Worldwide Developer Relations'] if k in subject),'Other certificate')
+              print(kind)
+              print('\n'.join(line for line in result.splitlines() if line.startswith(('notBefore=','notAfter='))))
+          PY
           echo "Checking distribution identity and certificate trust"
           ID=$(security find-identity -v -p codesigning "$KC" | awk '/Apple Distribution|iPhone Distribution/{print $2;exit}')
           if [ -z "$ID" ]; then
