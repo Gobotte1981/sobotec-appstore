@@ -1,1 +1,1 @@
-{"ready":false,"apps":{},"reason":"Signing credentials and signed IPA packages required"}
+{"ready":false,"apps":{"Sobotec-AppStore.ipa":"Sobotec-AppStore.plist","Woolworth-Navigator.ipa":"Woolworth-Navigator.plist","Sobotec-Fusion.ipa":"Sobotec-Fusion.plist"},"reason":"Signed IPA packages and authorized distribution required"}
