@@ -148,7 +148,14 @@ jobs:
           echo "Installing Apple WWDR intermediate certificates"
           for G in G3 G4 G6; do
             curl --fail --silent --show-error --location "https://www.apple.com/certificateauthority/AppleWWDRCA${G}.cer" -o "$TMP/wwdr-$G.cer"
-            security import "$TMP/wwdr-$G.cer" -k "$KC"
+            if OUTPUT=$(security import "$TMP/wwdr-$G.cer" -k "$KC" 2>&1); then
+              echo "WWDR $G imported"
+            elif [[ "$OUTPUT" == *"already exists in the keychain"* ]]; then
+              echo "WWDR $G already present"
+            else
+              printf '%s\n' "$OUTPUT"
+              exit 1
+            fi
           done
           echo "Checking imported certificate type and validity"
           security find-certificate -a -p "$KC" > "$TMP/certs.pem"
