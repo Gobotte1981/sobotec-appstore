@@ -71,6 +71,11 @@ jobs:
           <key>UILaunchScreen</key><dict/>
           </dict></plist>
           PLIST
+          if [ "${{ matrix.app }}" = "Sobotec-AppStore" ]; then
+            swift -e 'import AppKit; import Foundation; let url = URL(fileURLWithPath: "public/store-icon.svg"); guard let img = NSImage(contentsOf: url) else { fatalError("Icon SVG not readable") }; for n in [120,180,152,167] { let b = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:n,pixelsHigh:n,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!; NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep:b); img.draw(in:NSRect(x:0,y:0,width:n,height:n)); NSGraphicsContext.restoreGraphicsState(); try b.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"Payload/SobotecAppStore.app/Icon-\(n).png")) }'
+            /usr/libexec/PlistBuddy -c 'Add :CFBundleIconFiles array' "$APP/Info.plist"
+            for n in 120 180 152 167; do /usr/libexec/PlistBuddy -c "Add :CFBundleIconFiles: string Icon-$n" "$APP/Info.plist"; done
+          fi
           plutil -lint "$APP/Info.plist"
           zip -qr ${{ matrix.app }}.ipa Payload
           unzip -t ${{ matrix.app }}.ipa
