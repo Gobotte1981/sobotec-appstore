@@ -1,0 +1,74 @@
+name: Build unsigned iOS AppStore
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ios-ipa.yml'
+      - 'ios/**'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native iOS wrapper
+        run: |
+          mkdir -p Payload/SobotecAppStore.app
+          APP=Payload/SobotecAppStore.app
+          cat > /tmp/main.swift <<'SWIFT'
+          import UIKit
+          import WebKit
+          @main
+          class AppDelegate: UIResponder, UIApplicationDelegate {
+              var window: UIWindow?
+              func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+                  let w = UIWindow(frame: UIScreen.main.bounds)
+                  w.rootViewController = StoreController()
+                  w.makeKeyAndVisible()
+                  window = w
+                  return true
+              }
+          }
+          class StoreController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+              let web = WKWebView(frame: .zero)
+              override func viewDidLoad() {
+                  super.viewDidLoad()
+                  view.backgroundColor = .black
+                  web.translatesAutoresizingMaskIntoConstraints = false
+                  view.addSubview(web)
+                  NSLayoutConstraint.activate([web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), web.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor)])
+                  web.navigationDelegate = self
+                  web.uiDelegate = self
+                  web.load(URLRequest(url: URL(string: "https://sobotec-appstore.sobotec-allround.workers.dev")!))
+              }
+              func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+                  if let url = navigationAction.request.url { UIApplication.shared.open(url) }
+                  return nil
+              }
+          }
+          SWIFT
+          xcrun --sdk iphoneos swiftc -parse-as-library -target arm64-apple-ios16.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" /tmp/main.swift -o "$APP/SobotecAppStore"
+          cat > "$APP/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleIdentifier</key><string>de.sobotec.appstore</string>
+          <key>CFBundleExecutable</key><string>SobotecAppStore</string>
+          <key>CFBundleName</key><string>Sobotec AppStore</string>
+          <key>CFBundleDisplayName</key><string>Sobotec Store</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleVersion</key><string>1</string>
+          <key>CFBundleShortVersionString</key><string>2.0.2</string>
+          <key>MinimumOSVersion</key><string>16.0</string>
+          <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+          <key>UILaunchScreen</key><dict/>
+          </dict></plist>
+          PLIST
+          plutil -lint "$APP/Info.plist"
+          zip -qr Sobotec-AppStore.ipa Payload
+          unzip -t Sobotec-AppStore.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sobotec-AppStore-unsigned
+          path: Sobotec-AppStore.ipa
