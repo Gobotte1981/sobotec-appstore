@@ -48,6 +48,18 @@ jobs:
                   web.uiDelegate = self
                   web.load(URLRequest(url: URL(string: "${{ matrix.url }}")!))
               }
+              func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+                  if let url = navigationAction.request.url, url.scheme == "sidestore" {
+                      decisionHandler(.cancel)
+                      UIApplication.shared.open(url, options: [:]) { ok in
+                          if !ok {
+                              let alert = UIAlertController(title: "SideStore fehlt", message: "Bitte SideStore installieren und einrichten.", preferredStyle: .alert)
+                              alert.addAction(UIAlertAction(title: "OK", style: .default))
+                              self.present(alert, animated: true)
+                          }
+                      }
+                  } else { decisionHandler(.allow) }
+              }
               func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
                   if let url = navigationAction.request.url { UIApplication.shared.open(url) }
                   return nil
