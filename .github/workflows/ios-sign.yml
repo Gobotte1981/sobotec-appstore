@@ -6,6 +6,7 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - {app: Sobotec-AppStore, bundle: de.sobotec.appstore, url: 'https://sobotec-appstore.sobotec-allround.workers.dev'}
@@ -128,9 +129,22 @@ jobs:
           security create-keychain -p "$PASS" "$KC"
           security unlock-keychain -p "$PASS" "$KC"
           security import "$TMP/cert.p12" -k "$KC" -P "$CERT_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$PASS" "$KC" >/dev/null
+          echo "Configuring signing keychain"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASS" "$KC" >/dev/null || { echo "::error::Cannot configure private key access"; exit 1; }
+          echo "Checking distribution identity and certificate trust"
           ID=$(security find-identity -v -p codesigning "$KC" | awk '/Apple Distribution|iPhone Distribution/{print $2;exit}')
-          test -n "$ID"
+          if [ -z "$ID" ]; then
+            echo "::error::No valid Apple Distribution identity found. Check certificate type, expiration and Apple intermediate CA trust."
+            security find-identity -p codesigning "$KC" | sed -E 's/[A-Fa-f0-9]{40}/[fingerprint hidden]/g; s/"[^"]*"/"[identity hidden]"/g'
+            exit 1
+          fi
+          python3 - "$TMP/profile.plist" "$ID" <<'PY'
+          import plistlib,sys,hashlib
+          p=plistlib.load(open(sys.argv[1],'rb'))
+          assert sys.argv[2].upper() in [hashlib.sha1(c).hexdigest().upper() for c in p['DeveloperCertificates']], 'Signing certificate does not match provisioning profile'
+          PY
+          echo "Certificate matches provisioning profile"
           codesign --force --sign "$ID" --keychain "$KC" --entitlements "$TMP/entitlements.plist" "$APP"
           codesign --verify --deep --strict "$APP"
           zip -qr "$APP_NAME-signed.ipa" Payload
