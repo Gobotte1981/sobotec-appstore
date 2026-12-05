@@ -1,4 +1,4 @@
-name: Build unsigned iOS AppStore
+name: Build unsigned iOS apps
 on:
   workflow_dispatch:
   push:
@@ -9,6 +9,12 @@ permissions:
   contents: read
 jobs:
   build:
+    strategy:
+      matrix:
+        include:
+          - {app: Sobotec-AppStore, bundle: de.sobotec.appstore, url: 'https://sobotec-appstore.sobotec-allround.workers.dev'}
+          - {app: Woolworth-Navigator, bundle: de.sobotec.navigator, url: 'https://shiny-block-f089.sobotec-allround.workers.dev'}
+          - {app: Sobotec-Fusion, bundle: de.sobotec.fusion, url: 'https://sobotec-fusion-test.sobotec-allround.workers.dev'}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +46,7 @@ jobs:
                   NSLayoutConstraint.activate([web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), web.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor)])
                   web.navigationDelegate = self
                   web.uiDelegate = self
-                  web.load(URLRequest(url: URL(string: "https://sobotec-appstore.sobotec-allround.workers.dev")!))
+                  web.load(URLRequest(url: URL(string: "${{ matrix.url }}")!))
               }
               func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
                   if let url = navigationAction.request.url { UIApplication.shared.open(url) }
@@ -53,10 +59,10 @@ jobs:
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
-          <key>CFBundleIdentifier</key><string>de.sobotec.appstore</string>
+          <key>CFBundleIdentifier</key><string>${{ matrix.bundle }}</string>
           <key>CFBundleExecutable</key><string>SobotecAppStore</string>
           <key>CFBundleName</key><string>Sobotec AppStore</string>
-          <key>CFBundleDisplayName</key><string>Sobotec Store</string>
+          <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>1</string>
           <key>CFBundleShortVersionString</key><string>2.0.2</string>
@@ -66,9 +72,9 @@ jobs:
           </dict></plist>
           PLIST
           plutil -lint "$APP/Info.plist"
-          zip -qr Sobotec-AppStore.ipa Payload
-          unzip -t Sobotec-AppStore.ipa
+          zip -qr ${{ matrix.app }}.ipa Payload
+          unzip -t ${{ matrix.app }}.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: Sobotec-AppStore-unsigned
-          path: Sobotec-AppStore.ipa
+          name: ${{ matrix.app }}-unsigned
+          path: ${{ matrix.app }}.ipa
