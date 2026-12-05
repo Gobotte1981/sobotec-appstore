@@ -6,7 +6,7 @@ on:
       - '.github/workflows/ios-ipa.yml'
       - 'ios/**'
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     strategy:
@@ -85,3 +85,18 @@ jobs:
         with:
           name: ${{ matrix.app }}-unsigned
           path: ${{ matrix.app }}.ipa
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: ipa
+      - name: Publish direct IPA downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view ios-unsigned >/dev/null 2>&1 || gh release create ios-unsigned --title "Unsigned iOS apps" --notes "Unsigned web app wrappers for sideloading"
+          gh release upload ios-unsigned ipa/*.ipa --clobber
