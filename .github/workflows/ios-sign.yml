@@ -1,0 +1,139 @@
+name: Sign private iOS apps
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {app: Sobotec-AppStore, bundle: de.sobotec.appstore, url: 'https://sobotec-appstore.sobotec-allround.workers.dev'}
+          - {app: Woolworth-Navigator, bundle: de.sobotec.navigator, url: 'https://shiny-block-f089.sobotec-allround.workers.dev'}
+          - {app: Sobotec-Fusion, bundle: de.sobotec.fusion, url: 'https://sobotec-fusion-test.sobotec-allround.workers.dev'}
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native iOS wrapper
+        run: |
+          mkdir -p Payload/SobotecAppStore.app
+          APP=Payload/SobotecAppStore.app
+          cat > /tmp/main.swift <<'SWIFT'
+          import UIKit
+          import WebKit
+          @main
+          class AppDelegate: UIResponder, UIApplicationDelegate {
+              var window: UIWindow?
+              func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+                  let w = UIWindow(frame: UIScreen.main.bounds)
+                  w.rootViewController = StoreController()
+                  w.makeKeyAndVisible()
+                  window = w
+                  return true
+              }
+          }
+          class StoreController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+              let web = WKWebView(frame: .zero)
+              override func viewDidLoad() {
+                  super.viewDidLoad()
+                  view.backgroundColor = .black
+                  web.translatesAutoresizingMaskIntoConstraints = false
+                  view.addSubview(web)
+                  NSLayoutConstraint.activate([web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), web.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor)])
+                  web.navigationDelegate = self
+                  web.uiDelegate = self
+                  web.load(URLRequest(url: URL(string: "${{ matrix.url }}")!))
+              }
+              func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+                  if let url = navigationAction.request.url, url.scheme == "sidestore" {
+                      decisionHandler(.cancel)
+                      UIApplication.shared.open(url, options: [:]) { ok in
+                          if !ok {
+                              let alert = UIAlertController(title: "SideStore fehlt", message: "Bitte SideStore installieren und einrichten.", preferredStyle: .alert)
+                              alert.addAction(UIAlertAction(title: "OK", style: .default))
+                              self.present(alert, animated: true)
+                          }
+                      }
+                  } else { decisionHandler(.allow) }
+              }
+              func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+                  if let url = navigationAction.request.url { UIApplication.shared.open(url) }
+                  return nil
+              }
+          }
+          SWIFT
+          xcrun --sdk iphoneos swiftc -parse-as-library -target arm64-apple-ios16.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" /tmp/main.swift -o "$APP/SobotecAppStore"
+          cat > "$APP/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleIdentifier</key><string>${{ matrix.bundle }}</string>
+          <key>CFBundleExecutable</key><string>SobotecAppStore</string>
+          <key>CFBundleName</key><string>Sobotec AppStore</string>
+          <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleVersion</key><string>1</string>
+          <key>CFBundleShortVersionString</key><string>2.0.2</string>
+          <key>MinimumOSVersion</key><string>16.0</string>
+          <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+          <key>UILaunchScreen</key><dict/>
+          </dict></plist>
+          PLIST
+          if [ "${{ matrix.app }}" = "Sobotec-AppStore" ]; then
+            swift -e 'import AppKit; import Foundation; let url = URL(fileURLWithPath: "public/store-icon.svg"); guard let img = NSImage(contentsOf: url) else { fatalError("Icon SVG not readable") }; for n in [120,180,152,167] { let b = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:n,pixelsHigh:n,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!; NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep:b); img.draw(in:NSRect(x:0,y:0,width:n,height:n)); NSGraphicsContext.restoreGraphicsState(); try b.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"Payload/SobotecAppStore.app/Icon-\(n).png")) }'
+            /usr/libexec/PlistBuddy -c 'Add :CFBundleIconFiles array' "$APP/Info.plist"
+            for n in 120 180 152 167; do /usr/libexec/PlistBuddy -c "Add :CFBundleIconFiles: string Icon-$n" "$APP/Info.plist"; done
+          fi
+          plutil -lint "$APP/Info.plist"
+          if codesign -dv "$APP/SobotecAppStore" 2>/dev/null; then codesign --remove-signature "$APP/SobotecAppStore"; fi
+          if codesign -dv "$APP/SobotecAppStore" 2>/dev/null; then echo "Unexpected signature"; exit 1; fi
+          zip -qr ${{ matrix.app }}.ipa Payload
+          unzip -t ${{ matrix.app }}.ipa
+      - name: Sign and verify
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          STORE_PROFILE: ${{ secrets.PROFILE_APPSTORE_BASE64 }}
+          NAV_PROFILE: ${{ secrets.PROFILE_NAVIGATOR_BASE64 }}
+          FUSION_PROFILE: ${{ secrets.PROFILE_FUSION_BASE64 }}
+          APP_NAME: ${{ matrix.app }}
+          BUNDLE: ${{ matrix.bundle }}
+        run: |
+          set -euo pipefail
+          umask 077
+          APP=Payload/SobotecAppStore.app
+          TMP=$(mktemp -d)
+          KC="$TMP/sign.keychain-db"
+          trap 'security delete-keychain "$KC" || true; rm -rf "$TMP"' EXIT
+          case "$APP_NAME" in
+            Sobotec-AppStore) PROFILE="$STORE_PROFILE";;
+            Woolworth-Navigator) PROFILE="$NAV_PROFILE";;
+            Sobotec-Fusion) PROFILE="$FUSION_PROFILE";;
+          esac
+          test -n "$CERT" && test -n "$PROFILE"
+          printf '%s' "$CERT" | base64 -D > "$TMP/cert.p12"
+          printf '%s' "$PROFILE" | base64 -D > "$APP/embedded.mobileprovision"
+          security cms -D -i "$APP/embedded.mobileprovision" > "$TMP/profile.plist"
+          python3 - "$TMP/profile.plist" "$TMP/entitlements.plist" "$BUNDLE" <<'PY'
+          import plistlib,sys,datetime
+          p=plistlib.load(open(sys.argv[1],'rb'))
+          e=p['Entitlements']
+          assert p['ExpirationDate'] > datetime.datetime.utcnow(), 'Expired profile'
+          assert p.get('ProvisionedDevices'), 'Ad Hoc device profile required'
+          assert e['application-identifier'].split('.',1)[1] == sys.argv[3], 'Bundle mismatch'
+          assert not e.get('get-task-allow'), 'Distribution profile required'
+          plistlib.dump(e,open(sys.argv[2],'wb'))
+          PY
+          PASS=$(openssl rand -hex 24)
+          security create-keychain -p "$PASS" "$KC"
+          security unlock-keychain -p "$PASS" "$KC"
+          security import "$TMP/cert.p12" -k "$KC" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$PASS" "$KC" >/dev/null
+          ID=$(security find-identity -v -p codesigning "$KC" | awk '/Apple Distribution|iPhone Distribution/{print $2;exit}')
+          test -n "$ID"
+          codesign --force --sign "$ID" --keychain "$KC" --entitlements "$TMP/entitlements.plist" "$APP"
+          codesign --verify --deep --strict "$APP"
+          zip -qr "$APP_NAME-signed.ipa" Payload
+          unzip -t "$APP_NAME-signed.ipa" >/dev/null
+      - name: Signed package ready for private delivery
+        run: echo 'Signing verified; private hosting must be configured before exporting signed packages.'
