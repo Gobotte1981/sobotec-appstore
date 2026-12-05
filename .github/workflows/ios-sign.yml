@@ -98,7 +98,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_number }}</string>
-          <key>CFBundleShortVersionString</key><string>2.1.4</string>
+          <key>CFBundleShortVersionString</key><string>2.1.5</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>UILaunchScreen</key><dict/>
@@ -106,36 +106,44 @@ jobs:
           PLIST
           cat > /tmp/icon.swift <<'SWIFT'
           import AppKit
+          import CoreGraphics
+          import ImageIO
+          import UniformTypeIdentifiers
           let app = CommandLine.arguments[1]
-          let colors: (NSColor,NSColor) = app == "Sobotec-AppStore" ? (.systemBlue,NSColor(red:0.03,green:0.10,blue:0.28,alpha:1)) : app == "Woolworth-Navigator" ? (.systemRed,NSColor(red:0.36,green:0.02,blue:0.08,alpha:1)) : (.systemTeal,NSColor(red:0.02,green:0.16,blue:0.18,alpha:1))
-          let symbol = app == "Sobotec-AppStore" ? "bag.badge.plus" : app == "Woolworth-Navigator" ? "mappin.circle.fill" : "square.3.layers.3d"
-          for n in [120,180,152,167,1024] {
-              let b = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:n,pixelsHigh:n,bitsPerSample:8,samplesPerPixel:3,hasAlpha:false,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
-              NSGraphicsContext.saveGraphicsState()
-              NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep:b)
-              let t = NSAffineTransform(); t.scale(by:CGFloat(n)/1024); t.concat()
-              NSGradient(starting:colors.0,ending:colors.1)!.draw(in:NSRect(x:0,y:0,width:1024,height:1024),angle:-65)
-              let panel = NSBezierPath(roundedRect:NSRect(x:126,y:126,width:772,height:772),xRadius:180,yRadius:180)
-              NSGradient(starting:NSColor.white.withAlphaComponent(0.30),ending:NSColor.white.withAlphaComponent(0.04))!.draw(in:panel,angle:-75)
-              NSColor.white.withAlphaComponent(0.40).setStroke(); panel.lineWidth=7; panel.stroke()
-              let config = NSImage.SymbolConfiguration(pointSize:440,weight:.semibold).applying(NSImage.SymbolConfiguration(paletteColors:[.white]))
-              guard let img = NSImage(systemSymbolName:symbol,accessibilityDescription:nil)?.withSymbolConfiguration(config) else { fatalError("Missing symbol") }
-              let scale = min(540/img.size.width,540/img.size.height)
-              let w=img.size.width*scale, h=img.size.height*scale
-              img.draw(in:NSRect(x:(1024-w)/2,y:(1024-h)/2,width:w,height:h))
-              NSGraphicsContext.restoreGraphicsState()
-              try b.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"Payload/SobotecAppStore.app/Icon-\(n).png"))
+          for (name,n) in [("Icon60@2x",120),("Icon60@3x",180),("Icon76@2x",152),("Icon83.5@2x",167),("Icon1024",1024)] {
+              let c = CGContext(data:nil,width:n,height:n,bitsPerComponent:8,bytesPerRow:n*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!
+              c.scaleBy(x:CGFloat(n)/1024,y:CGFloat(n)/1024)
+              let colors: [CGFloat] = app == "Sobotec-AppStore" ? [0.12,0.65,1,1,0.03,0.12,0.45,1] : app == "Woolworth-Navigator" ? [1,0.22,0.25,1,0.48,0.02,0.08,1] : [0.04,0.85,0.75,1,0.02,0.22,0.28,1]
+              let g = CGGradient(colorSpace:CGColorSpaceCreateDeviceRGB(),colorComponents:colors,locations:[0,1],count:2)!
+              c.drawLinearGradient(g,start:CGPoint(x:0,y:1024),end:CGPoint(x:1024,y:0),options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+              c.setFillColor(red:1,green:1,blue:1,alpha:0.16)
+              c.addPath(CGPath(roundedRect:CGRect(x:120,y:120,width:784,height:784),cornerWidth:160,cornerHeight:160,transform:nil)); c.fillPath()
+              c.setStrokeColor(red:1,green:1,blue:1,alpha:1); c.setFillColor(red:1,green:1,blue:1,alpha:1); c.setLineWidth(42); c.setLineCap(.round); c.setLineJoin(.round)
+              if app == "Sobotec-AppStore" {
+                  c.addPath(CGPath(roundedRect:CGRect(x:270,y:240,width:484,height:430),cornerWidth:65,cornerHeight:65,transform:nil)); c.strokePath()
+                  c.addArc(center:CGPoint(x:512,y:670),radius:115,startAngle:0,endAngle:.pi,clockwise:false); c.strokePath()
+                  c.move(to:CGPoint(x:512,y:350)); c.addLine(to:CGPoint(x:512,y:550)); c.move(to:CGPoint(x:412,y:450)); c.addLine(to:CGPoint(x:612,y:450)); c.strokePath()
+              } else if app == "Woolworth-Navigator" {
+                  c.move(to:CGPoint(x:512,y:210)); c.addQuadCurve(to:CGPoint(x:290,y:600),control:CGPoint(x:290,y:460)); c.addQuadCurve(to:CGPoint(x:734,y:600),control:CGPoint(x:512,y:1000)); c.addQuadCurve(to:CGPoint(x:512,y:210),control:CGPoint(x:734,y:460)); c.closePath(); c.strokePath()
+                  c.fillEllipse(in:CGRect(x:432,y:540,width:160,height:160))
+              } else {
+                  for y in [CGFloat(330),450,570] { c.move(to:CGPoint(x:250,y:y)); c.addLine(to:CGPoint(x:512,y:y-135)); c.addLine(to:CGPoint(x:774,y:y)); c.addLine(to:CGPoint(x:512,y:y+135)); c.closePath(); c.strokePath() }
+              }
+              let img=c.makeImage()!
+              let dest=CGImageDestinationCreateWithURL(URL(fileURLWithPath:"Payload/SobotecAppStore.app/"+name+".png") as CFURL,UTType.png.identifier as CFString,1,nil)!
+              CGImageDestinationAddImage(dest,img,nil)
+              precondition(CGImageDestinationFinalize(dest))
           }
           SWIFT
           swift /tmp/icon.swift "${{ matrix.app }}"
           /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons dict' "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons:CFBundlePrimaryIcon dict' "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles array' "$APP/Info.plist"
-          for n in 120 180; do /usr/libexec/PlistBuddy -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles: string Icon-$n" "$APP/Info.plist"; done
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles:0 string Icon60' "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons~ipad dict' "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons~ipad:CFBundlePrimaryIcon dict' "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles array' "$APP/Info.plist"
-          for n in 152 167; do /usr/libexec/PlistBuddy -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles: string Icon-$n" "$APP/Info.plist"; done
+          for n in Icon60 Icon76 Icon83.5; do /usr/libexec/PlistBuddy -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles: string $n" "$APP/Info.plist"; done
           plutil -lint "$APP/Info.plist"
           if codesign -dv "$APP/SobotecAppStore" 2>/dev/null; then codesign --remove-signature "$APP/SobotecAppStore"; fi
           if codesign -dv "$APP/SobotecAppStore" 2>/dev/null; then echo "Unexpected signature"; exit 1; fi
