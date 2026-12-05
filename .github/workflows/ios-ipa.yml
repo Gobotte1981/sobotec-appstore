@@ -46,10 +46,7 @@ jobs:
                   guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "sobotec-appstore.sobotec-allround.workers.dev", let raw = message.body as? String, let url = URL(string: raw), url.scheme == "itms-services" else { return }
                   UIApplication.shared.open(url, options: [:]) { ok in
                       if !ok, let safari = URL(string: "https://sobotec-appstore.sobotec-allround.workers.dev") {
-                          let alert = UIAlertController(title: "iOS blockiert Direktinstallation", message: "Installation in Safari fortsetzen.", preferredStyle: .alert)
-                          alert.addAction(UIAlertAction(title: "Safari öffnen", style: .default) { _ in UIApplication.shared.open(safari) })
-                          alert.addAction(UIAlertAction(title: "Abbrechen", style: .cancel))
-                          self.present(alert, animated: true)
+                          UIApplication.shared.open(safari)
                       }
                   }
               }
@@ -67,10 +64,8 @@ jobs:
                   if let url = navigationAction.request.url, ["sidestore", "itms-services"].contains(url.scheme ?? "") {
                       decisionHandler(.cancel)
                       UIApplication.shared.open(url, options: [:]) { ok in
-                          if !ok {
-                              let alert = UIAlertController(title: "Installation nicht gestartet", message: "Bitte öffne den Sobotec AppStore in Safari und starte die Installation dort.", preferredStyle: .alert)
-                              alert.addAction(UIAlertAction(title: "OK", style: .default))
-                              self.present(alert, animated: true)
+                          if !ok, let safari = URL(string: "https://sobotec-appstore.sobotec-allround.workers.dev") {
+                              UIApplication.shared.open(safari)
                           }
                       }
                   } else { decisionHandler(.allow) }
@@ -97,7 +92,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_number }}</string>
-          <key>CFBundleShortVersionString</key><string>2.1.5</string>
+          <key>CFBundleShortVersionString</key><string>2.1.6</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>UILaunchScreen</key><dict/>
