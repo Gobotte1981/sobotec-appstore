@@ -83,11 +83,38 @@ jobs:
           <key>UILaunchScreen</key><dict/>
           </dict></plist>
           PLIST
-          if [ "${{ matrix.app }}" = "Sobotec-AppStore" ]; then
-            swift -e 'import AppKit; import Foundation; let url = URL(fileURLWithPath: "public/store-icon.svg"); guard let img = NSImage(contentsOf: url) else { fatalError("Icon SVG not readable") }; for n in [120,180,152,167] { let b = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:n,pixelsHigh:n,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!; NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep:b); img.draw(in:NSRect(x:0,y:0,width:n,height:n)); NSGraphicsContext.restoreGraphicsState(); try b.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"Payload/SobotecAppStore.app/Icon-\(n).png")) }'
-            /usr/libexec/PlistBuddy -c 'Add :CFBundleIconFiles array' "$APP/Info.plist"
-            for n in 120 180 152 167; do /usr/libexec/PlistBuddy -c "Add :CFBundleIconFiles: string Icon-$n" "$APP/Info.plist"; done
-          fi
+          cat > /tmp/icon.swift <<'SWIFT'
+          import AppKit
+          let app = CommandLine.arguments[1]
+          let colors: (NSColor,NSColor) = app == "Sobotec-AppStore" ? (.systemBlue,NSColor(red:0.03,green:0.10,blue:0.28,alpha:1)) : app == "Woolworth-Navigator" ? (.systemRed,NSColor(red:0.36,green:0.02,blue:0.08,alpha:1)) : (.systemTeal,NSColor(red:0.02,green:0.16,blue:0.18,alpha:1))
+          let symbol = app == "Sobotec-AppStore" ? "bag.badge.plus" : app == "Woolworth-Navigator" ? "mappin.circle.fill" : "square.3.layers.3d"
+          for n in [120,180,152,167,1024] {
+              let b = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:n,pixelsHigh:n,bitsPerSample:8,samplesPerPixel:3,hasAlpha:false,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
+              NSGraphicsContext.saveGraphicsState()
+              NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep:b)
+              let t = NSAffineTransform(); t.scale(by:CGFloat(n)/1024); t.concat()
+              NSGradient(starting:colors.0,ending:colors.1)!.draw(in:NSRect(x:0,y:0,width:1024,height:1024),angle:-65)
+              let panel = NSBezierPath(roundedRect:NSRect(x:126,y:126,width:772,height:772),xRadius:180,yRadius:180)
+              NSGradient(starting:NSColor.white.withAlphaComponent(0.30),ending:NSColor.white.withAlphaComponent(0.04))!.draw(in:panel,angle:-75)
+              NSColor.white.withAlphaComponent(0.40).setStroke(); panel.lineWidth=7; panel.stroke()
+              let config = NSImage.SymbolConfiguration(pointSize:440,weight:.semibold).applying(NSImage.SymbolConfiguration(paletteColors:[.white]))
+              guard let img = NSImage(systemSymbolName:symbol,accessibilityDescription:nil)?.withSymbolConfiguration(config) else { fatalError("Missing symbol") }
+              let scale = min(540/img.size.width,540/img.size.height)
+              let w=img.size.width*scale, h=img.size.height*scale
+              img.draw(in:NSRect(x:(1024-w)/2,y:(1024-h)/2,width:w,height:h))
+              NSGraphicsContext.restoreGraphicsState()
+              try b.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"Payload/SobotecAppStore.app/Icon-\(n).png"))
+          }
+          SWIFT
+          swift /tmp/icon.swift "${{ matrix.app }}"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons dict' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons:CFBundlePrimaryIcon dict' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles array' "$APP/Info.plist"
+          for n in 120 180; do /usr/libexec/PlistBuddy -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles: string Icon-$n" "$APP/Info.plist"; done
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons~ipad dict' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons~ipad:CFBundlePrimaryIcon dict' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles array' "$APP/Info.plist"
+          for n in 152 167; do /usr/libexec/PlistBuddy -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles: string Icon-$n" "$APP/Info.plist"; done
           plutil -lint "$APP/Info.plist"
           if codesign -dv "$APP/SobotecAppStore" 2>/dev/null; then codesign --remove-signature "$APP/SobotecAppStore"; fi
           if codesign -dv "$APP/SobotecAppStore" 2>/dev/null; then echo "Unexpected signature"; exit 1; fi
