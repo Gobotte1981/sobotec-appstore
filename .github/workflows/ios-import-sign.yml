@@ -1,5 +1,7 @@
 name: Re-sign private imported IPA
 on:
+  schedule:
+    - cron: '*/15 * * * *'
   workflow_dispatch:
     inputs:
       ipa_id:
@@ -31,6 +33,33 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          if [ -z "$IPA_ID" ]; then
+            test -n "$PROFILE"
+            P=$(mktemp)
+            printf '%s' "$PROFILE" | base64 -D > "$P"
+            BUNDLE=$(security cms -D -i "$P" | python3 -c 'import plistlib,sys; print(plistlib.load(sys.stdin.buffer)["Entitlements"]["application-identifier"].split(".",1)[1])')
+            rm -f "$P"
+            export TARGET_BUNDLE="$BUNDLE"
+            IPA_ID=$(python3 - <<'PY'
+          import subprocess,json,os,zipfile,plistlib,tempfile,pathlib
+          def aws(*args): return subprocess.check_output(["aws",*args,"--endpoint-url",os.environ["R2_ENDPOINT"]])
+          def keys(prefix): return [x["Key"] for x in json.loads(aws("s3api","list-objects-v2","--bucket","sobotec-ios","--prefix",prefix)).get("Contents",[])]
+          done=set(keys("resigned/"))
+          for key in keys("quarantine/"):
+              name=key.split("/")[-1]
+              if "resigned/"+name in done: continue
+              with tempfile.TemporaryDirectory() as d:
+                  p=str(pathlib.Path(d)/"app.ipa")
+                  aws("s3","cp","s3://sobotec-ios/"+key,p,"--only-show-errors")
+                  try:
+                      with zipfile.ZipFile(p) as z:
+                          matches=[i for i in z.infolist() if i.filename.startswith("Payload/") and i.filename.count("/")==2 and i.filename.endswith(".app/Info.plist") and i.file_size<1048576]
+                          if len(matches)==1 and plistlib.loads(z.read(matches[0]))["CFBundleIdentifier"]==os.environ.get("TARGET_BUNDLE"): print(name.removesuffix(".ipa")); break
+                  except (ValueError,KeyError,zipfile.BadZipFile): continue
+          PY
+            )
+            if [ -z "$IPA_ID" ]; then echo "No matching pending IPA"; exit 0; fi
+          fi
           [[ "$IPA_ID" =~ ^[a-f0-9-]{36}$ ]]
           [[ "$BUNDLE" =~ ^[A-Za-z0-9.-]+$ ]]
           [[ "$R2_ENDPOINT" == https://*.r2.cloudflarestorage.com ]]
