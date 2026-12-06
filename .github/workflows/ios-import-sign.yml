@@ -37,7 +37,7 @@ jobs:
             test -n "$PROFILE"
             P=$(mktemp)
             printf '%s' "$PROFILE" | base64 -D > "$P"
-            BUNDLE=$(security cms -D -i "$P" | python3 -c 'import plistlib,sys; print(plistlib.load(sys.stdin.buffer)["Entitlements"]["application-identifier"].split(".",1)[1])')
+            BUNDLE=$(security cms -D -i "$P" | python3 -c 'import plistlib,sys; print(plistlib.loads(sys.stdin.buffer.read())["Entitlements"]["application-identifier"].split(".",1)[1])')
             rm -f "$P"
             export TARGET_BUNDLE="$BUNDLE"
             IPA_ID=$(python3 - <<'PY'
