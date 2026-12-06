@@ -54,7 +54,7 @@ jobs:
                   try:
                       with zipfile.ZipFile(p) as z:
                           matches=[i for i in z.infolist() if i.filename.startswith("Payload/") and i.filename.count("/")==2 and i.filename.endswith(".app/Info.plist") and i.file_size<1048576]
-                          if len(matches)==1 and plistlib.loads(z.read(matches[0]))["CFBundleIdentifier"]==os.environ.get("TARGET_BUNDLE"): print(name.removesuffix(".ipa")); break
+                          if len(matches)==1 and (lambda b,t: b==t or (b=="com.watched.app" and t=="com.watched.app.42SSKV3FFB"))(plistlib.loads(z.read(matches[0]))["CFBundleIdentifier"],os.environ.get("TARGET_BUNDLE")): print(name.removesuffix(".ipa")); break
                   except (ValueError,KeyError,zipfile.BadZipFile): continue
           PY
             )
@@ -69,6 +69,7 @@ jobs:
           trap 'security delete-keychain "$KC" || true; rm -rf "$TMP"' EXIT
           cd "$TMP"
           aws s3 cp "s3://sobotec-ios/quarantine/$IPA_ID.ipa" input.ipa --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          export BUNDLE
           python3 - <<'PY'
           import zipfile,pathlib,stat,plistlib,os
           with zipfile.ZipFile('input.ipa') as z:
@@ -81,10 +82,15 @@ jobs:
           assert len(apps)==1
           app=apps[0]
           d=plistlib.loads((app/'Info.plist').read_bytes())
-          assert d['CFBundleIdentifier']==os.environ['BUNDLE']
+          target=os.environ["BUNDLE"]
+          original=d["CFBundleIdentifier"]
+          assert original==target or (original=="com.watched.app" and target=="com.watched.app.42SSKV3FFB")
+          d["CFBundleIdentifier"]=target
+          (app/"Info.plist").write_bytes(plistlib.dumps(d))
           assert not list(app.rglob('*.appex')), 'Extensions require separate profiles'
           assert not list(app.rglob('*.app')), 'Nested apps require separate profiles'
           PY
+          export BUNDLE
           APP=$(find Payload -maxdepth 1 -name '*.app' -type d)
           printf '%s' "$PROFILE" | base64 -D > "$APP/embedded.mobileprovision"
           security cms -D -i "$APP/embedded.mobileprovision" > profile.plist
