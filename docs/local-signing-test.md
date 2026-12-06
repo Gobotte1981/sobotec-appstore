@@ -1,0 +1,3 @@
+# Local signing test
+
+Keep production uploads unchanged and automatic signing disabled. Evaluate BatSign (https://github.com/samx423e/BatSign) MIT app and vendored zsign engine in an isolated native build. Verify upstream revision and licenses before vendoring. Use only user-owned signing identities, import PKCS12 and provisioning profile locally, store passwords in Keychain, verify device and bundle eligibility. Test on a self-authored IPA. Preserve original bytes and export signed copy separately. No third-party certificate or app upload. Native installation still requires iOS acceptance. Do not expose a production signing button until device tests pass.
