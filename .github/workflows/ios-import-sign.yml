@@ -5,11 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       ipa_id:
-        description: Private upload UUID
-        required: true
+        description: Optional upload UUID (leave empty for automatic selection)
+        required: false
       bundle:
-        description: Original bundle identifier matching PROFILE_IMPORTED_BASE64
-        required: true
+        description: Optional bundle ID (leave empty for automatic selection)
+        required: false
 permissions:
   contents: read
 jobs:
