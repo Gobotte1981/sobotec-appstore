@@ -1,0 +1,99 @@
+name: Re-sign private imported IPA
+on:
+  workflow_dispatch:
+    inputs:
+      ipa_id:
+        description: Private upload UUID
+        required: true
+      bundle:
+        description: Original bundle identifier matching PROFILE_IMPORTED_BASE64
+        required: true
+permissions:
+  contents: read
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    environment: imported-ipa-signing
+    env:
+      IPA_ID: ${{ inputs.ipa_id }}
+      BUNDLE: ${{ inputs.bundle }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+      AWS_DEFAULT_REGION: auto
+      CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+      CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      PROFILE: ${{ secrets.PROFILE_IMPORTED_BASE64 }}
+    steps:
+      - name: Validate and sign private archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$IPA_ID" =~ ^[a-f0-9-]{36}$ ]]
+          [[ "$BUNDLE" =~ ^[A-Za-z0-9.-]+$ ]]
+          [[ "$R2_ENDPOINT" == https://*.r2.cloudflarestorage.com ]]
+          test -n "$PROFILE"
+          TMP=$(mktemp -d)
+          KC="$TMP/sign.keychain-db"
+          trap 'security delete-keychain "$KC" || true; rm -rf "$TMP"' EXIT
+          cd "$TMP"
+          aws s3 cp "s3://sobotec-ios/quarantine/$IPA_ID.ipa" input.ipa --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          python3 - <<'PY'
+          import zipfile,pathlib,stat,plistlib,os
+          with zipfile.ZipFile('input.ipa') as z:
+              assert sum(i.file_size for i in z.infolist()) < 500_000_000
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and not stat.S_ISLNK(i.external_attr>>16)
+              z.extractall()
+          apps=list(pathlib.Path('Payload').glob('*.app'))
+          assert len(apps)==1
+          app=apps[0]
+          d=plistlib.loads((app/'Info.plist').read_bytes())
+          assert d['CFBundleIdentifier']==os.environ['BUNDLE']
+          assert not list(app.rglob('*.appex')), 'Extensions require separate profiles'
+          assert not list(app.rglob('*.app')), 'Nested apps require separate profiles'
+          PY
+          APP=$(find Payload -maxdepth 1 -name '*.app' -type d)
+          printf '%s' "$PROFILE" | base64 -D > "$APP/embedded.mobileprovision"
+          security cms -D -i "$APP/embedded.mobileprovision" > profile.plist
+          printf '%s' "$CERT" | base64 -D > cert.p12
+          PASS=$(openssl rand -hex 24)
+          security create-keychain -p "$PASS" "$KC"
+          security unlock-keychain -p "$PASS" "$KC"
+          openssl pkcs12 -in cert.p12 -passin env:CERT_PASSWORD -nodes -out identity.pem
+          export IMPORT_PASSWORD="$(openssl rand -hex 24)"
+          openssl pkcs12 -export -in identity.pem -out compatible.p12 -passout env:IMPORT_PASSWORD -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+          rm identity.pem
+          security import compatible.p12 -k "$KC" -P "$IMPORT_PASSWORD" -T /usr/bin/codesign
+          security list-keychains -d user -s "$KC"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASS" "$KC" >/dev/null
+          for G in G3 G4 G6; do
+            curl -fsSL "https://www.apple.com/certificateauthority/AppleWWDRCA${G}.cer" -o "wwdr-$G.cer"
+            security import "wwdr-$G.cer" -k "$KC" || true
+          done
+          ID=$(security find-identity -v -p codesigning "$KC" | awk '/Apple Distribution|iPhone Distribution/{print $2;exit}')
+          test -n "$ID"
+          python3 - "$ID" <<'PY'
+          import plistlib,datetime,os,sys,hashlib
+          p=plistlib.load(open('profile.plist','rb')); e=p['Entitlements']
+          assert p['ExpirationDate'] > datetime.datetime.utcnow()
+          assert p.get('ProvisionedDevices') and not e.get('get-task-allow')
+          assert e['application-identifier'].split('.',1)[1]==os.environ['BUNDLE']
+          assert sys.argv[1].upper() in [hashlib.sha1(c).hexdigest().upper() for c in p['DeveloperCertificates']]
+          plistlib.dump(e,open('entitlements.plist','wb'))
+          PY
+          python3 - "$APP" <<'PY'
+          import pathlib,sys,subprocess,os
+          for p in pathlib.Path(sys.argv[1]).rglob('*'):
+              if p.is_file() and 'Mach-O' in subprocess.check_output(['file','-b',str(p)],text=True):
+                  p.chmod(p.stat().st_mode|0o111)
+          PY
+          while IFS= read -r -d '' f; do codesign --force --sign "$ID" --keychain "$KC" "$f"; done < <(find "$APP" -name '*.dylib' -type f -print0)
+          while IFS= read -r -d '' f; do codesign --force --sign "$ID" --keychain "$KC" "$f"; done < <(find "$APP" -depth -name '*.framework' -type d -print0)
+          codesign --force --sign "$ID" --keychain "$KC" --entitlements entitlements.plist "$APP"
+          codesign --verify --deep --strict "$APP"
+          zip -qr signed.ipa Payload
+          aws s3 cp signed.ipa "s3://sobotec-ios/resigned/$IPA_ID.ipa" --endpoint-url "$R2_ENDPOINT" --only-show-errors
