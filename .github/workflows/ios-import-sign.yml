@@ -1,7 +1,7 @@
 name: Re-sign private imported IPA
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       ipa_id:
@@ -10,6 +10,9 @@ on:
       bundle:
         description: Optional bundle ID (leave empty for automatic selection)
         required: false
+concurrency:
+  group: imported-ipa-signing
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
