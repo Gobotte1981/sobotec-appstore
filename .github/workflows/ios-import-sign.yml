@@ -1,7 +1,5 @@
 name: Re-sign private imported IPA
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       ipa_id:
@@ -17,7 +15,7 @@ permissions:
   contents: read
 jobs:
   sign:
-    if: github.ref == 'refs/heads/main'
+    if: ${{ false }}
     runs-on: macos-15
     environment: imported-ipa-signing
     env:
