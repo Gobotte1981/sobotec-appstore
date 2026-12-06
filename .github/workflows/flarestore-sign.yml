@@ -1,7 +1,5 @@
 name: FlareStore online signing
 on:
-  schedule:
-    - cron: '3/5 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   sign:
-    if: github.ref == 'refs/heads/main'
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
