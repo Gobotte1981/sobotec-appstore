@@ -1,0 +1,288 @@
+name: Build and sign Navigator update
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ios-navigator-sync.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {app: Woolworth-Navigator, bundle: de.sobotec.navigator, url: 'https://shiny-block-f089.sobotec-allround.workers.dev'}
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native iOS wrapper
+        run: |
+          mkdir -p Payload/SobotecAppStore.app
+          APP=Payload/SobotecAppStore.app
+          cat > /tmp/main.swift <<'SWIFT'
+          import UIKit
+          import WebKit
+          @main
+          class AppDelegate: UIResponder, UIApplicationDelegate {
+              var window: UIWindow?
+              func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+                  let w = UIWindow(frame: UIScreen.main.bounds)
+                  w.rootViewController = StoreController()
+                  w.makeKeyAndVisible()
+                  window = w
+                  return true
+              }
+          }
+          class StoreController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+              lazy var web: WKWebView = {
+                  let config = WKWebViewConfiguration()
+                  config.websiteDataStore = .default()
+                  config.userContentController.add(self, name: "otaInstall")
+                  return WKWebView(frame: .zero, configuration: config)
+              }()
+              func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+                  guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "sobotec-appstore.sobotec-allround.workers.dev", let raw = message.body as? String, let url = URL(string: raw), url.scheme == "itms-services" else { return }
+                  UIApplication.shared.open(url, options: [:]) { ok in
+                      if !ok, let safari = URL(string: "https://sobotec-appstore.sobotec-allround.workers.dev") {
+                          UIApplication.shared.open(safari)
+                      }
+                  }
+              }
+              override func viewDidLoad() {
+                  super.viewDidLoad()
+                  view.backgroundColor = .black
+                  web.translatesAutoresizingMaskIntoConstraints = false
+                  view.addSubview(web)
+                  NSLayoutConstraint.activate([web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), web.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor)])
+                  web.navigationDelegate = self
+                  web.uiDelegate = self
+                  let address = "${{ matrix.url }}" + ("${{ matrix.app }}" == "Woolworth-Navigator" ? "/?nativeBuild=${{ github.run_number }}" : ("${{ matrix.app }}" == "Sobotec-AppStore" ? "/?v=244" : ""))
+                  web.load(URLRequest(url: URL(string: address)!, cachePolicy: .reloadIgnoringLocalCacheData))
+                  if "${{ matrix.app }}" == "Woolworth-Navigator" {
+                      let login = UIButton(type: .system)
+                      login.setTitle("Cloud-Anmeldung / Neu laden", for: .normal)
+                      login.backgroundColor = .systemBackground
+                      login.translatesAutoresizingMaskIntoConstraints = false
+                      login.addTarget(self, action: #selector(reloadNavigator), for: .touchUpInside)
+                      view.addSubview(login)
+                      NSLayoutConstraint.activate([login.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), login.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor), login.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), login.heightAnchor.constraint(equalToConstant: 36)])
+                      for c in view.constraints where c.firstItem === web && c.firstAttribute == .bottom { c.isActive = false }
+                      web.bottomAnchor.constraint(equalTo: login.topAnchor).isActive = true
+                  }
+              }
+              @objc func reloadNavigator() {
+                  guard let url = URL(string: "${{ matrix.url }}") else { return }
+                  web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+              }
+              func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+                  if let url = navigationAction.request.url, ["sidestore", "itms-services"].contains(url.scheme ?? "") {
+                      decisionHandler(.cancel)
+                      UIApplication.shared.open(url, options: [:]) { ok in
+                          if !ok, let safari = URL(string: "https://sobotec-appstore.sobotec-allround.workers.dev") {
+                              UIApplication.shared.open(safari)
+                          }
+                      }
+                  } else { decisionHandler(.allow) }
+              }
+              func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+                  let alert = UIAlertController(title: "Sobotec", message: message, preferredStyle: .alert)
+                  alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+                  present(alert, animated: true)
+              }
+              func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+                  if "${{ matrix.app }}" == "Woolworth-Navigator", let url = navigationAction.request.url, url.scheme == "https", let host = url.host, host == "shiny-block-f089.sobotec-allround.workers.dev" || host.hasSuffix(".cloudflareaccess.com") {
+                      webView.load(navigationAction.request)
+                  } else if let url = navigationAction.request.url { UIApplication.shared.open(url) }
+                  return nil
+              }
+          }
+          SWIFT
+          xcrun --sdk iphoneos swiftc -parse-as-library -target arm64-apple-ios16.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" /tmp/main.swift -o "$APP/SobotecAppStore"
+          cat > "$APP/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleIdentifier</key><string>${{ matrix.bundle }}</string>
+          <key>CFBundleExecutable</key><string>SobotecAppStore</string>
+          <key>CFBundleName</key><string>Sobotec AppStore</string>
+          <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleVersion</key><string>${{ github.run_number }}</string>
+          <key>CFBundleShortVersionString</key><string>2.4.6</string>
+          <key>MinimumOSVersion</key><string>16.0</string>
+          <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+          <key>UILaunchScreen</key><dict/>
+          </dict></plist>
+          PLIST
+          cat > /tmp/icon.swift <<'SWIFT'
+          import AppKit
+          import CoreGraphics
+          import ImageIO
+          import UniformTypeIdentifiers
+          let app = CommandLine.arguments[1]
+          for (name,n) in [("Icon60@2x",120),("Icon60@3x",180),("Icon76@2x",152),("Icon83.5@2x",167),("Icon1024",1024)] {
+              let c = CGContext(data:nil,width:n,height:n,bitsPerComponent:8,bytesPerRow:n*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!
+              c.scaleBy(x:CGFloat(n)/1024,y:CGFloat(n)/1024)
+              let colors: [CGFloat] = app == "Sobotec-AppStore" ? [0.12,0.65,1,1,0.03,0.12,0.45,1] : app == "Woolworth-Navigator" ? [1,0.22,0.25,1,0.48,0.02,0.08,1] : [0.04,0.85,0.75,1,0.02,0.22,0.28,1]
+              let g = CGGradient(colorSpace:CGColorSpaceCreateDeviceRGB(),colorComponents:colors,locations:[0,1],count:2)!
+              c.drawLinearGradient(g,start:CGPoint(x:0,y:1024),end:CGPoint(x:1024,y:0),options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+              c.setFillColor(red:1,green:1,blue:1,alpha:0.16)
+              c.addPath(CGPath(roundedRect:CGRect(x:120,y:120,width:784,height:784),cornerWidth:160,cornerHeight:160,transform:nil)); c.fillPath()
+              c.setStrokeColor(red:1,green:1,blue:1,alpha:1); c.setFillColor(red:1,green:1,blue:1,alpha:1); c.setLineWidth(42); c.setLineCap(.round); c.setLineJoin(.round)
+              if app == "Sobotec-AppStore" {
+                  c.addPath(CGPath(roundedRect:CGRect(x:270,y:240,width:484,height:430),cornerWidth:65,cornerHeight:65,transform:nil)); c.strokePath()
+                  c.addArc(center:CGPoint(x:512,y:670),radius:115,startAngle:0,endAngle:.pi,clockwise:false); c.strokePath()
+                  c.move(to:CGPoint(x:512,y:350)); c.addLine(to:CGPoint(x:512,y:550)); c.move(to:CGPoint(x:412,y:450)); c.addLine(to:CGPoint(x:612,y:450)); c.strokePath()
+              } else if app == "Woolworth-Navigator" {
+                  c.move(to:CGPoint(x:512,y:210)); c.addQuadCurve(to:CGPoint(x:290,y:600),control:CGPoint(x:290,y:460)); c.addQuadCurve(to:CGPoint(x:734,y:600),control:CGPoint(x:512,y:1000)); c.addQuadCurve(to:CGPoint(x:512,y:210),control:CGPoint(x:734,y:460)); c.closePath(); c.strokePath()
+                  c.fillEllipse(in:CGRect(x:432,y:540,width:160,height:160))
+              } else {
+                  for y in [CGFloat(330),450,570] { c.move(to:CGPoint(x:250,y:y)); c.addLine(to:CGPoint(x:512,y:y-135)); c.addLine(to:CGPoint(x:774,y:y)); c.addLine(to:CGPoint(x:512,y:y+135)); c.closePath(); c.strokePath() }
+              }
+              let img=c.makeImage()!
+              let dest=CGImageDestinationCreateWithURL(URL(fileURLWithPath:"Payload/SobotecAppStore.app/"+name+".png") as CFURL,UTType.png.identifier as CFString,1,nil)!
+              CGImageDestinationAddImage(dest,img,nil)
+              precondition(CGImageDestinationFinalize(dest))
+          }
+          SWIFT
+          swift /tmp/icon.swift "${{ matrix.app }}"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons dict' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons:CFBundlePrimaryIcon dict' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles array' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles:0 string Icon60' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons~ipad dict' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons~ipad:CFBundlePrimaryIcon dict' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles array' "$APP/Info.plist"
+          for n in Icon60 Icon76 Icon83.5; do /usr/libexec/PlistBuddy -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles: string $n" "$APP/Info.plist"; done
+          plutil -lint "$APP/Info.plist"
+          if codesign -dv "$APP/SobotecAppStore" 2>/dev/null; then codesign --remove-signature "$APP/SobotecAppStore"; fi
+          if codesign -dv "$APP/SobotecAppStore" 2>/dev/null; then echo "Unexpected signature"; exit 1; fi
+          zip -qr ${{ matrix.app }}.ipa Payload
+          unzip -t ${{ matrix.app }}.ipa
+      - name: Sign and verify
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          STORE_PROFILE: ${{ secrets.PROFILE_APPSTORE_BASE64 }}
+          NAV_PROFILE: ${{ secrets.PROFILE_NAVIGATOR_BASE64 }}
+          FUSION_PROFILE: ${{ secrets.PROFILE_FUSION_BASE64 }}
+          APP_NAME: ${{ matrix.app }}
+          BUNDLE: ${{ matrix.bundle }}
+        run: |
+          set -euo pipefail
+          umask 077
+          APP=Payload/SobotecAppStore.app
+          TMP=$(mktemp -d)
+          KC="$TMP/sign.keychain-db"
+          trap 'security delete-keychain "$KC" || true; rm -rf "$TMP"' EXIT
+          case "$APP_NAME" in
+            Sobotec-AppStore) PROFILE="$STORE_PROFILE";;
+            Woolworth-Navigator) PROFILE="$NAV_PROFILE";;
+            Sobotec-Fusion) PROFILE="$FUSION_PROFILE";;
+          esac
+          test -n "$CERT" && test -n "$PROFILE"
+          printf '%s' "$CERT" | base64 -D > "$TMP/cert.p12"
+          printf '%s' "$PROFILE" | base64 -D > "$APP/embedded.mobileprovision"
+          security cms -D -i "$APP/embedded.mobileprovision" > "$TMP/profile.plist"
+          python3 - "$TMP/profile.plist" "$TMP/entitlements.plist" "$BUNDLE" <<'PY'
+          import plistlib,sys,datetime
+          p=plistlib.load(open(sys.argv[1],'rb'))
+          e=p['Entitlements']
+          assert p['ExpirationDate'] > datetime.datetime.utcnow(), 'Expired profile'
+          assert p.get('ProvisionedDevices'), 'Ad Hoc device profile required'
+          assert e['application-identifier'].split('.',1)[1] == sys.argv[3], 'Bundle mismatch'
+          assert not e.get('get-task-allow'), 'Distribution profile required'
+          plistlib.dump(e,open(sys.argv[2],'wb'))
+          PY
+          PASS=$(openssl rand -hex 24)
+          security create-keychain -p "$PASS" "$KC"
+          security unlock-keychain -p "$PASS" "$KC"
+          echo "Checking P12 password on runner"
+          export CERT_PASSWORD
+          if ! openssl pkcs12 -in "$TMP/cert.p12" -passin env:CERT_PASSWORD -noout; then
+            echo "::error::P12 validation failed on runner. Check both GitHub secrets."
+            exit 1
+          fi
+          echo "P12 password verified on runner"
+          openssl pkcs12 -in "$TMP/cert.p12" -passin env:CERT_PASSWORD -nodes -out "$TMP/identity.pem"
+          export IMPORT_PASSWORD="$(openssl rand -hex 24)"
+          openssl pkcs12 -export -in "$TMP/identity.pem" -out "$TMP/compatible.p12" -passout env:IMPORT_PASSWORD -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+          rm -f "$TMP/identity.pem"
+          security import "$TMP/compatible.p12" -f pkcs12 -k "$KC" -P "$IMPORT_PASSWORD" -T /usr/bin/codesign
+          unset IMPORT_PASSWORD
+          echo "Compatible P12 imported"
+          echo "Configuring signing keychain"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASS" "$KC" >/dev/null || { echo "::error::Cannot configure private key access"; exit 1; }
+          echo "Installing Apple WWDR intermediate certificates"
+          for G in G3 G4 G6; do
+            curl --fail --silent --show-error --location "https://www.apple.com/certificateauthority/AppleWWDRCA${G}.cer" -o "$TMP/wwdr-$G.cer"
+            if OUTPUT=$(security import "$TMP/wwdr-$G.cer" -k "$KC" 2>&1); then
+              echo "WWDR $G imported"
+            elif [[ "$OUTPUT" == *"already exists in the keychain"* ]]; then
+              echo "WWDR $G already present"
+            else
+              printf '%s\n' "$OUTPUT"
+              exit 1
+            fi
+          done
+          echo "Checking imported certificate type and validity"
+          security find-certificate -a -p "$KC" > "$TMP/certs.pem"
+          python3 - "$TMP/certs.pem" <<'PY'
+          import re,sys,subprocess
+          for cert in re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----',open(sys.argv[1]).read(),re.S):
+              result=subprocess.check_output(['openssl','x509','-noout','-subject','-issuer','-dates'],input=cert.encode()).decode()
+              subject=result.splitlines()[0]
+              kind=next((k for k in ['Apple Distribution','iPhone Distribution','Apple Development','iPhone Developer','Worldwide Developer Relations'] if k in subject),'Other certificate')
+              print(kind)
+              print('\n'.join(line for line in result.splitlines() if line.startswith(('notBefore=','notAfter='))))
+          PY
+          python3 - "$TMP/profile.plist" "$TMP/certs.pem" <<'PY'
+          import plistlib,sys,re,ssl,hashlib,subprocess
+          p=plistlib.load(open(sys.argv[1],'rb'))
+          expected={hashlib.sha256(c).digest() for c in p['DeveloperCertificates']}
+          certs=re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----',open(sys.argv[2]).read(),re.S)
+          matches=[c for c in certs if hashlib.sha256(ssl.PEM_cert_to_DER_cert(c)).digest() in expected]
+          print("Profile certificate matches imported certificate:", bool(matches))
+          if not matches:
+              sys.exit("P12 certificate does not match the provisioning profile. Export the correct Apple Distribution P12 or regenerate profiles for the correct certificate.")
+          for c in matches:
+              result=subprocess.check_output(['openssl','x509','-noout','-issuer','-text'],input=c.encode()).decode()
+              print("Apple distribution extension present:", '1.2.840.113635.100.6.1.4' in result)
+              print("Code signing usage present:", 'Code Signing' in result)
+          PY
+          echo "Checking distribution identity and certificate trust"
+          ID=$(security find-identity -v -p codesigning "$KC" | awk '/Apple Distribution|iPhone Distribution/{print $2;exit}')
+          if [ -z "$ID" ]; then
+            echo "::error::No valid Apple Distribution identity found. Check certificate type, expiration and Apple intermediate CA trust."
+            security find-identity -p codesigning "$KC" | sed -E 's/[A-Fa-f0-9]{40}/[fingerprint hidden]/g; s/"[^"]*"/"[identity hidden]"/g'
+            exit 1
+          fi
+          python3 - "$TMP/profile.plist" "$ID" <<'PY'
+          import plistlib,sys,hashlib
+          p=plistlib.load(open(sys.argv[1],'rb'))
+          assert sys.argv[2].upper() in [hashlib.sha1(c).hexdigest().upper() for c in p['DeveloperCertificates']], 'Signing certificate does not match provisioning profile'
+          PY
+          echo "Certificate matches provisioning profile"
+          codesign --force --sign "$ID" --keychain "$KC" --entitlements "$TMP/entitlements.plist" "$APP"
+          codesign --verify --deep --strict "$APP"
+          zip -qr "$APP_NAME-signed.ipa" Payload
+          unzip -t "$APP_NAME-signed.ipa" >/dev/null
+      - name: Upload signed IPA to private R2
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+          APP_NAME: ${{ matrix.app }}
+        run: |
+          set -euo pipefail
+          test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" && test -n "$R2_ENDPOINT"
+          [[ "$R2_ENDPOINT" == https://*.r2.cloudflarestorage.com ]]
+          aws --version
+          aws s3 cp "$APP_NAME-signed.ipa" "s3://sobotec-ios/signed/$APP_NAME.ipa" --endpoint-url "$R2_ENDPOINT" --content-type application/octet-stream --only-show-errors
+          aws s3api head-object --bucket sobotec-ios --key "signed/$APP_NAME.ipa" --endpoint-url "$R2_ENDPOINT" --query ContentLength --output text
+          echo "Private R2 upload verified"
