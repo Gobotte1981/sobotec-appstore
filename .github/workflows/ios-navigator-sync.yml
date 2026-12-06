@@ -268,3 +268,5 @@ jobs:
           aws s3 cp "$APP_NAME-signed.ipa" "s3://sobotec-ios/signed/$APP_NAME.ipa" --endpoint-url "$R2_ENDPOINT" --content-type application/octet-stream --only-show-errors
           aws s3api head-object --bucket sobotec-ios --key "signed/$APP_NAME.ipa" --endpoint-url "$R2_ENDPOINT" --query ContentLength --output text
           echo "Private R2 upload verified"
+
+# Rebuild Navigator 2.1.7 for current deployment
