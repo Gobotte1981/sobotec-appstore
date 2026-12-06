@@ -1,0 +1,75 @@
+name: FlareStore online signing
+on:
+  schedule:
+    - cron: '3/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: flarestore-signing
+  cancel-in-progress: false
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+      AWS_DEFAULT_REGION: auto
+      CERT: ${{ secrets.FLARESTORE_P12_BASE64 }}
+      PROFILE: ${{ secrets.FLARESTORE_PROFILE_BASE64 }}
+      PASSWORD: ${{ secrets.FLARESTORE_P12_PASSWORD }}
+      BUNDLE: ${{ vars.FLARESTORE_BUNDLE_ID }}
+      ENABLED: ${{ vars.FLARESTORE_ENABLED }}
+    steps:
+      - name: Sign matching pending IPA via hosted API
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$ENABLED" != true || -z "$CERT" || -z "$PROFILE" || -z "$BUNDLE" ]]; then
+            echo "FlareStore not configured or not enabled"
+            exit 0
+          fi
+          umask 077
+          D=$(mktemp -d)
+          trap 'rm -rf "$D"' EXIT
+          cd "$D"
+          printf '%s' "$CERT" | base64 -d > cert.p12
+          printf '%s' "$PROFILE" | base64 -d > profile.mobileprovision
+          openssl cms -verify -inform DER -in profile.mobileprovision -noverify -out profile.plist 2>/dev/null
+          python3 - <<'PY'
+          import plistlib,os,datetime
+          p=plistlib.load(open('profile.plist','rb'))
+          assert p['ExpirationDate'] > datetime.datetime.utcnow()
+          assert p['Entitlements']['application-identifier'].split('.',1)[1]==os.environ['BUNDLE']
+          assert p.get('ProvisionedDevices')
+          PY
+          python3 - <<'PY'
+          import os,subprocess,json,zipfile,plistlib,re
+          def aws(*args):
+              return subprocess.check_output(['aws',*args,'--endpoint-url',os.environ['R2_ENDPOINT']])
+          def keys(prefix):
+              return [x['Key'] for x in json.loads(aws('s3api','list-objects-v2','--bucket','sobotec-ios','--prefix',prefix)).get('Contents',[])]
+          done=set(keys('resigned/'))
+          for key in keys('quarantine/'):
+              name=key.split('/')[-1]
+              if not re.fullmatch(r'[a-f0-9-]{36}\.ipa',name) or 'resigned/'+name in done: continue
+              aws('s3','cp','s3://sobotec-ios/'+key,'input.ipa','--only-show-errors')
+              try:
+                  with zipfile.ZipFile('input.ipa') as z:
+                      entries=[i for i in z.infolist() if re.fullmatch(r'Payload/[^/]+\.app/Info\.plist',i.filename) and i.file_size<1048576]
+                      if len(entries)!=1 or plistlib.loads(z.read(entries[0]))['CFBundleIdentifier']!=os.environ['BUNDLE']: continue
+              except (ValueError,KeyError,zipfile.BadZipFile): continue
+              subprocess.run(['curl','--fail','--silent','--show-error','--max-time','600','-X','POST','https://flarestore.app/api/sign','-F','ipa=@input.ipa','-F','p12=@cert.p12','-F','provision=@profile.mobileprovision','--form-string','p12_password='+os.environ['PASSWORD'],'-o','signed.ipa'],check=True)
+              with zipfile.ZipFile('signed.ipa') as z:
+                  entries=[i for i in z.infolist() if re.fullmatch(r'Payload/[^/]+\.app/Info\.plist',i.filename) and i.file_size<1048576]
+                  assert len(entries)==1 and plistlib.loads(z.read(entries[0]))['CFBundleIdentifier']==os.environ['BUNDLE']
+                  assert z.testzip() is None
+              aws('s3','cp','signed.ipa','s3://sobotec-ios/resigned/'+name,'--only-show-errors')
+              print('Signed IPA returned and stored; device installation not verified')
+              break
+          else:
+              print('No matching pending IPA')
+          PY
