@@ -59,7 +59,7 @@ jobs:
                   NSLayoutConstraint.activate([web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), web.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor)])
                   web.navigationDelegate = self
                   web.uiDelegate = self
-                  let address = "${{ matrix.url }}" + ("${{ matrix.app }}" == "Sobotec-AppStore" ? "/?v=217" : "")
+                  let address = "${{ matrix.url }}" + ("${{ matrix.app }}" == "Sobotec-AppStore" ? "/?v=244" : "")
                   web.load(URLRequest(url: URL(string: address)!, cachePolicy: .reloadIgnoringLocalCacheData))
               }
               func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -94,7 +94,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_number }}</string>
-          <key>CFBundleShortVersionString</key><string>2.1.7</string>
+          <key>CFBundleShortVersionString</key><string>2.4.4</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>UILaunchScreen</key><dict/>
