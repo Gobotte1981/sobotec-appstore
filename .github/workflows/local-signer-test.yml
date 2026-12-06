@@ -1,0 +1,23 @@
+name: Local Signer Test IPA
+on:
+  push:
+    branches: [local-signing-test]
+    paths: ['.github/workflows/local-signer-test.yml','signer-test/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native prototype
+        run: |
+          mkdir -p Payload/SobotecSignerTest.app
+          xcrun --sdk iphoneos swiftc -target arm64-apple-ios16.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" signer-test/main.swift -o Payload/SobotecSignerTest.app/SobotecSignerTest
+          cp signer-test/Info.plist Payload/SobotecSignerTest.app/
+          zip -qr Sobotec-Signer-Test.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sobotec-Signer-Test
+          path: Sobotec-Signer-Test.ipa
