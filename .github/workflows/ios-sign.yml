@@ -40,6 +40,7 @@ jobs:
           class StoreController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
               lazy var web: WKWebView = {
                   let config = WKWebViewConfiguration()
+                  config.websiteDataStore = .default()
                   config.userContentController.add(self, name: "otaInstall")
                   return WKWebView(frame: .zero, configuration: config)
               }()
@@ -61,6 +62,21 @@ jobs:
                   web.uiDelegate = self
                   let address = "${{ matrix.url }}" + ("${{ matrix.app }}" == "Sobotec-AppStore" ? "/?v=244" : "")
                   web.load(URLRequest(url: URL(string: address)!, cachePolicy: .reloadIgnoringLocalCacheData))
+                  if "${{ matrix.app }}" == "Woolworth-Navigator" {
+                      let login = UIButton(type: .system)
+                      login.setTitle("Cloud-Anmeldung / Neu laden", for: .normal)
+                      login.backgroundColor = .systemBackground
+                      login.translatesAutoresizingMaskIntoConstraints = false
+                      login.addTarget(self, action: #selector(reloadNavigator), for: .touchUpInside)
+                      view.addSubview(login)
+                      NSLayoutConstraint.activate([login.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), login.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor), login.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), login.heightAnchor.constraint(equalToConstant: 36)])
+                      for c in view.constraints where c.firstItem === web && c.firstAttribute == .bottom { c.isActive = false }
+                      web.bottomAnchor.constraint(equalTo: login.topAnchor).isActive = true
+                  }
+              }
+              @objc func reloadNavigator() {
+                  guard let url = URL(string: "${{ matrix.url }}") else { return }
+                  web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
               }
               func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
                   if let url = navigationAction.request.url, ["sidestore", "itms-services"].contains(url.scheme ?? "") {
@@ -78,7 +94,9 @@ jobs:
                   present(alert, animated: true)
               }
               func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-                  if let url = navigationAction.request.url { UIApplication.shared.open(url) }
+                  if "${{ matrix.app }}" == "Woolworth-Navigator", let url = navigationAction.request.url, url.scheme == "https", let host = url.host, host == "shiny-block-f089.sobotec-allround.workers.dev" || host.hasSuffix(".cloudflareaccess.com") {
+                      webView.load(navigationAction.request)
+                  } else if let url = navigationAction.request.url { UIApplication.shared.open(url) }
                   return nil
               }
           }
@@ -94,7 +112,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_number }}</string>
-          <key>CFBundleShortVersionString</key><string>2.4.4</string>
+          <key>CFBundleShortVersionString</key><string>2.4.5</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>UILaunchScreen</key><dict/>
