@@ -73,8 +73,13 @@ jobs:
                   }
               }
               @objc func reloadNavigator() {
-                  guard let url = URL(string: "${{ matrix.url }}") else { return }
-                  web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+                  guard let url = URL(string: "${{ matrix.url }}/cdn-cgi/access/logout") else { return }
+                  let alert = UIAlertController(title: "Cloud-Anmeldung", message: "Nach der Abmeldung bitte erneut mit E-Mail-Einmalcode anmelden. Lokale Aufträge bleiben erhalten.", preferredStyle: .alert)
+                  alert.addAction(UIAlertAction(title: "Abbrechen", style: .cancel))
+                  alert.addAction(UIAlertAction(title: "Neu anmelden", style: .default) { _ in
+                      self.web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+                  })
+                  present(alert, animated: true)
               }
               func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
                   if let url = navigationAction.request.url, ["sidestore", "itms-services"].contains(url.scheme ?? "") {
@@ -110,7 +115,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_number }}</string>
-          <key>CFBundleShortVersionString</key><string>2.4.6</string>
+          <key>CFBundleShortVersionString</key><string>2.4.7</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>UILaunchScreen</key><dict/>
