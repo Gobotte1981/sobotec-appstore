@@ -1,4 +1,4 @@
-name: Navigator 2.1.9 Native MapKit
+name: Navigator 2.1.10 Embedded MapKit
 on:
   workflow_dispatch:
   push:
@@ -41,6 +41,21 @@ jobs:
               }
           }
           class StoreController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+              var drive: DriveController?
+              var layoutTimer: Timer?
+              func layoutDrive() {
+                  web.evaluateJavaScript("window.nativeDriveBounds ? window.nativeDriveBounds() : null") { [weak self] value, _ in
+                      guard let self = self, let d = self.drive else { return }
+                      guard let r = value as? [String: Double], let x = r["x"], let y = r["y"], let w = r["w"], let h = r["h"], w > 0, h > 0 else { d.view.isHidden = true; return }
+                      d.view.frame = self.web.convert(CGRect(x:x,y:y,width:w,height:h), to:self.view).intersection(self.web.frame)
+                      d.view.isHidden = false
+                  }
+              }
+              func removeDrive() {
+                  layoutTimer?.invalidate(); layoutTimer = nil
+                  if let d = drive { d.gps.stopUpdatingLocation(); d.willMove(toParent:nil); d.view.removeFromSuperview(); d.removeFromParent() }; drive = nil
+                  web.evaluateJavaScript("window.nativeDriveClosed && window.nativeDriveClosed()", completionHandler:nil)
+              }
               lazy var web: WKWebView = {
                   let config = WKWebViewConfiguration()
                   config.userContentController.add(self, name: "otaInstall")
@@ -48,8 +63,13 @@ jobs:
                   return WKWebView(frame: .zero, configuration: config)
               }()
               func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+                  if message.name == "nativeDrive", message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "shiny-block-f089.sobotec-allround.workers.dev", let command = message.body as? [String:String] {
+                      if command["action"] == "hide" { drive?.view.isHidden = true } else { layoutDrive() }; return
+                  }
                   if message.name == "nativeDrive", message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "shiny-block-f089.sobotec-allround.workers.dev", let d = message.body as? String, d.count < 500 {
-                      let vc = DriveController(); vc.destination = d; vc.modalPresentationStyle = .fullScreen; present(vc, animated: true); return
+                      if let old = drive { old.gps.stopUpdatingLocation(); old.willMove(toParent:nil); old.view.removeFromSuperview(); old.removeFromParent() }; layoutTimer?.invalidate()
+                      let vc = DriveController(); vc.destination = d; drive = vc; addChild(vc); vc.view.isHidden = true; view.addSubview(vc.view); vc.didMove(toParent:self); layoutDrive()
+                      layoutTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in self?.layoutDrive() }; return
                   }
                   guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "sobotec-appstore.sobotec-allround.workers.dev", let raw = message.body as? String, let url = URL(string: raw), url.scheme == "itms-services" else { return }
                   UIApplication.shared.open(url, options: [:]) { ok in
@@ -134,7 +154,7 @@ jobs:
               }
               @objc func toggleFollow(_ b: UIButton) { follow.toggle(); b.setTitle(follow ? "Live AN" : "Live AUS", for: .normal) }
               @objc func toggleThree(_ b: UIButton) { three.toggle(); b.setTitle(three ? "3D AN" : "3D AUS", for: .normal); if let l = gps.location { camera(l) } }
-              @objc func closeDrive() { gps.stopUpdatingLocation(); dismiss(animated: true) }
+              @objc func closeDrive() { gps.stopUpdatingLocation(); (parent as? StoreController)?.removeDrive() }
               func camera(_ l: CLLocation) {
                   let heading = l.course >= 0 ? l.course : map.camera.heading
                   let cam = MKMapCamera(lookingAtCenter: l.coordinate, fromDistance: max(350, min(1200, 350 + max(0,l.speed)*20)), pitch: three ? 55 : 0, heading: heading)
@@ -180,7 +200,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_id }}</string>
-          <key>CFBundleShortVersionString</key><string>2.1.9</string>
+          <key>CFBundleShortVersionString</key><string>2.1.10</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>NSLocationWhenInUseUsageDescription</key><string>Der Standort wird für die Navigation zur Filiale benötigt.</string>
