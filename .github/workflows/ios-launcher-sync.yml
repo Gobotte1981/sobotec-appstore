@@ -99,7 +99,7 @@ jobs:
           CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
           CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           STORE_PROFILE: ${{ secrets.PROFILE_APPSTORE_BASE64 }}
-          NAV_PROFILE: ${{ secrets.PROFILE_LAUNCHER_BASE64 }}
+          LAUNCHER_PROFILE: ${{ secrets.PROFILE_LAUNCHER_BASE64 }}
           FUSION_PROFILE: ${{ secrets.PROFILE_FUSION_BASE64 }}
           APP_NAME: ${{ matrix.app }}
           BUNDLE: ${{ matrix.bundle }}
@@ -112,10 +112,11 @@ jobs:
           trap 'security delete-keychain "$KC" || true; rm -rf "$TMP"' EXIT
           case "$APP_NAME" in
             Sobotec-AppStore) PROFILE="$STORE_PROFILE";;
-            Sobotec-Launcher) PROFILE="$NAV_PROFILE";;
+            Sobotec-Launcher) PROFILE="$LAUNCHER_PROFILE";;
             Sobotec-Fusion) PROFILE="$FUSION_PROFILE";;
           esac
-          test -n "$CERT" && test -n "$PROFILE"
+          test -n "$CERT" || { echo "::error::APPLE_CERTIFICATE_BASE64 missing"; exit 1; }
+          test -n "$PROFILE" || { echo "::error::PROFILE_LAUNCHER_BASE64 missing or unavailable to this workflow"; exit 1; }
           printf '%s' "$CERT" | base64 -D > "$TMP/cert.p12"
           printf '%s' "$PROFILE" | base64 -D > "$APP/embedded.mobileprovision"
           security cms -D -i "$APP/embedded.mobileprovision" > "$TMP/profile.plist"
