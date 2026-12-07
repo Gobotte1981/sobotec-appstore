@@ -12,6 +12,19 @@ struct Entry: Identifiable, Codable {
 struct Home: View {
  @State private var search = ""
  @State private var drawer = false
+ @State private var control = false
+ @AppStorage("showClock") private var showClock = true
+ @AppStorage("columns") private var columns = 4
+ @AppStorage("hideNames") private var hideNames = false
+ @AppStorage("hiddenApps") private var hiddenApps = ""
+ @AppStorage("dockNames") private var dockNames = "Telefon;Nachrichten;Safari;Mail"
+ @AppStorage("sortApps") private var sortApps = false
+ @State private var brightness = Double(UIScreen.main.brightness)
+ var favoriteNames: [String] { favorites.split(separator:";").map(String.init) }
+ var hiddenNames: [String] { hiddenApps.split(separator:";").map(String.init) }
+ var dockApps: [Entry] { dockNames.split(separator:";").compactMap { name in all.first { $0.name == String(name) } } }
+ func toggleFavorite(_ app:Entry) { var names = favoriteNames; if names.contains(app.name) { names.removeAll { $0 == app.name } } else { names.append(app.name) }; favorites = names.joined(separator:";") }
+ func toggleDock(_ app:Entry) { var names = dockNames.split(separator:";").map(String.init); if names.contains(app.name) { names.removeAll { $0 == app.name } } else { if names.count >= 4 { names.removeFirst() }; names.append(app.name) }; dockNames = names.joined(separator:";") }
  @State private var folder = ""
  @State private var settings = false
  @State private var message = ""
@@ -52,7 +65,10 @@ struct Home: View {
  var all: [Entry] { apps + ((try? JSONDecoder().decode([Entry].self,from:customData)) ?? []) }
  let palette: [Color] = [.cyan,.purple,.pink,.green,.gray,.orange]
  var tint: Color { palette[max(0,min(accent,5))] }
- var filtered: [Entry] { all.filter { (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) && (folder.isEmpty || $0.group == folder) } }
+ var filtered: [Entry] {
+ let items = all.filter { !hiddenNames.contains($0.name) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) && (folder.isEmpty || (folder == "Favoriten" ? favoriteNames.contains($0.name) : $0.group == folder)) }
+ return sortApps || drawer ? items.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : items
+ }
  var body: some View {
  GeometryReader { geo in
  ZStack {
@@ -60,26 +76,31 @@ struct Home: View {
  Circle().fill(tint.opacity(0.45)).frame(width:300).blur(radius:65).offset(x:130,y:-200)
  Circle().fill(Color.purple.opacity(0.35)).frame(width:260).blur(radius:75).offset(x:-130,y:220)
  VStack(spacing:14) {
- HStack { Text("SOBOTEC • HYPER GLASS").font(.caption.weight(.semibold)); Spacer(); Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
- if !drawer && search.isEmpty {
+ HStack { Text("SOBOTEC • HYPER GLASS").font(.caption.weight(.semibold)); Spacer(); Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
+ if showClock && !drawer && search.isEmpty {
  VStack(alignment:.leading,spacing:4) {
  TimelineView(.periodic(from:Date(),by:30)) { context in Text(context.date,style:.time).font(.system(size:65,weight:.light,design:.rounded)) }
  Text(Date(),style:.date).font(.headline)
  }.frame(maxWidth:.infinity,alignment:.leading).padding(18).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(LinearGradient(colors:[.white.opacity(0.65),.clear,tint.opacity(0.6)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.2))
  }
  HStack { Image(systemName:"magnifyingglass"); TextField("Apps suchen",text:$search); Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill") } }.padding(12).background(.ultraThinMaterial,in:Capsule())
- ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(9).background(folder == g ? tint.opacity(0.5) : Color.white.opacity(0.12),in:Capsule()) } } }
+ ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Favoriten","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(9).background(folder == g ? tint.opacity(0.5) : Color.white.opacity(0.12),in:Capsule()) } } }
  ScrollView {
- LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:geo.size.width > 650 ? 6 : (large ? 3 : 4)),spacing:20) {
+ LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:geo.size.width > 650 ? 6 : (large ? 3 : max(3,min(columns,5)))),spacing:20) {
  ForEach(filtered) { app in tile(app) }
  }.padding(.vertical,8)
  }
- HStack { ForEach([apps[5],apps[6],apps[3],apps[7]]) { app in tile(app, label:false) } }.padding(12).frame(maxWidth:.infinity).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(LinearGradient(colors:[.white.opacity(0.65),.clear,tint.opacity(0.7)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.2))
+ HStack { ForEach(dockApps) { app in tile(app, label:false) } }.padding(12).frame(maxWidth:.infinity).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(LinearGradient(colors:[.white.opacity(0.65),.clear,tint.opacity(0.7)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.2))
  }.padding(.horizontal,16).padding(.vertical,8)
+ .simultaneousGesture(DragGesture(minimumDistance:45).onEnded { v in if abs(v.translation.width) > abs(v.translation.height) { return }; if v.startLocation.y > geo.size.height * 0.75 && v.translation.height < -65 { drawer = true; folder = "" }; if v.startLocation.y < 85 && v.translation.height > 65 { control = true } })
  }.foregroundStyle(.white)
  }.preferredColorScheme(.dark).alert("App öffnen",isPresented:Binding(get:{ !message.isEmpty },set:{ if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) }
+ .sheet(isPresented:$control) { NavigationStack { Form {
+ Section("Kontrollzentrum") { Slider(value:$brightness,in:0...1).onChange(of:brightness) { value in UIScreen.main.brightness = CGFloat(value) }; Toggle("Uhr-Widget",isOn:$showClock); Toggle("App-Namen ausblenden",isOn:$hideNames); Button("iOS App-Einstellungen öffnen") { if let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) } } }
+ }.navigationTitle("Kontrollzentrum").toolbar { Button("Fertig") { control = false } } }.presentationDetents([.medium,.large]) }
  .sheet(isPresented:$settings) { NavigationStack { Form {
- Section("Design") { Picker("Akzentfarbe",selection:$accent) { Text("Cyan").tag(0); Text("Violett").tag(1); Text("Pink").tag(2); Text("Grün").tag(3); Text("Grau").tag(4); Text("Orange").tag(5) }; Toggle("Große Symbole",isOn:$large) }
+ Section("Design") { Picker("Akzentfarbe",selection:$accent) { Text("Cyan").tag(0); Text("Violett").tag(1); Text("Pink").tag(2); Text("Grün").tag(3); Text("Grau").tag(4); Text("Orange").tag(5) }; Toggle("Große Symbole",isOn:$large); Picker("Raster",selection:$columns) { Text("3 Spalten").tag(3); Text("4 Spalten").tag(4); Text("5 Spalten").tag(5) }; Toggle("App-Namen ausblenden",isOn:$hideNames); Toggle("Uhr-Widget",isOn:$showClock); Toggle("Alphabetisch sortieren",isOn:$sortApps) }
+ Section("Ausgeblendete Apps") { ForEach(hiddenNames,id:\.self) { name in Button("Einblenden: " + name) { hiddenApps = hiddenNames.filter { $0 != name }.joined(separator:";") } } }
  Section("App hinzufügen") { TextField("App-Name",text:$newName); TextField("URL oder App-Link",text:$newURL).textInputAutocapitalization(.never).autocorrectionDisabled(); Button("Speichern") { if !newName.isEmpty, let u = URL(string:newURL), u.scheme != nil, !all.contains(where:{$0.name == newName}) { var list = (try? JSONDecoder().decode([Entry].self,from:customData)) ?? []; list.append(Entry(name:newName,icon:"app.fill",url:newURL,group:"Eigene",color:1)); customData = (try? JSONEncoder().encode(list)) ?? Data(); newName = ""; newURL = "" } } }
  Section { Text("iOS erlaubt keine automatische Liste installierter Apps. Symbole ohne unterstützten Link sind Platzhalter.") }
  }.navigationTitle("Launcher").toolbar { Button("Fertig") { settings = false } } } }
@@ -90,8 +111,8 @@ struct Home: View {
  RoundedRectangle(cornerRadius:15).fill(LinearGradient(colors:iconColors(app),startPoint:.topLeading,endPoint:.bottomTrailing))
  Image(systemName:app.icon).symbolRenderingMode(.monochrome).font(.system(size:28,weight:.medium)).foregroundStyle(app.name == "Notizen" || app.name == "Kalender" ? Color.black.opacity(0.8) : Color.white)
  }.frame(width:58,height:58).overlay(RoundedRectangle(cornerRadius:15).strokeBorder(.white.opacity(0.16),lineWidth:0.5)).shadow(color:.black.opacity(0.22),radius:3,y:2)
- if label { Text(app.name).font(.system(size:11)).lineLimit(1); if app.url.isEmpty { Text("iOS").font(.system(size:8)).foregroundStyle(.secondary) } }
- }.frame(maxWidth:.infinity) }.buttonStyle(.plain)
+ if label && !hideNames { Text(app.name).font(.system(size:11)).lineLimit(1); if app.url.isEmpty { Text("iOS").font(.system(size:8)).foregroundStyle(.secondary) } }
+ }.frame(maxWidth:.infinity) }.buttonStyle(.plain).contextMenu { Button(favoriteNames.contains(app.name) ? "Favorit entfernen" : "Zu Favoriten") { toggleFavorite(app) }; Button("Dock umschalten") { toggleDock(app) }; Button("Ausblenden") { hiddenApps = (hiddenNames + [app.name]).joined(separator:";") } }
  }
  func iconColors(_ app:Entry) -> [Color] {
  switch app.name {
