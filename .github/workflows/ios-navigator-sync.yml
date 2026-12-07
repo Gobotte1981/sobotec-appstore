@@ -1,4 +1,4 @@
-name: Navigator 2.1.8 Apple Maps
+name: Navigator 2.1.9 Native MapKit
 on:
   workflow_dispatch:
   push:
@@ -24,6 +24,8 @@ jobs:
           cat > /tmp/main.swift <<'SWIFT'
           import UIKit
           import WebKit
+          import MapKit
+          import CoreLocation
           @main
           class AppDelegate: UIResponder, UIApplicationDelegate {
               var window: UIWindow?
@@ -39,9 +41,13 @@ jobs:
               lazy var web: WKWebView = {
                   let config = WKWebViewConfiguration()
                   config.userContentController.add(self, name: "otaInstall")
+                  config.userContentController.add(self, name: "nativeDrive")
                   return WKWebView(frame: .zero, configuration: config)
               }()
               func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+                  if message.name == "nativeDrive", message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "shiny-block-f089.sobotec-allround.workers.dev", let d = message.body as? String, d.count < 500 {
+                      let vc = DriveController(); vc.destination = d; vc.modalPresentationStyle = .fullScreen; present(vc, animated: true); return
+                  }
                   guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "sobotec-appstore.sobotec-allround.workers.dev", let raw = message.body as? String, let url = URL(string: raw), url.scheme == "itms-services" else { return }
                   UIApplication.shared.open(url, options: [:]) { ok in
                       if !ok, let safari = URL(string: "https://sobotec-appstore.sobotec-allround.workers.dev") {
@@ -85,6 +91,80 @@ jobs:
                   return nil
               }
           }
+          class DriveController: UIViewController, CLLocationManagerDelegate, MKMapViewDelegate {
+              var destination = ""
+              let map = MKMapView()
+              let gps = CLLocationManager()
+              let info = UILabel()
+              var follow = true
+              var three = true
+              var requested = false
+              override func viewDidLoad() {
+                  super.viewDidLoad()
+                  view.backgroundColor = .black
+                  map.delegate = self
+                  map.showsUserLocation = true
+                  map.isPitchEnabled = true
+                  let stack = UIStackView()
+                  stack.axis = .vertical
+                  stack.translatesAutoresizingMaskIntoConstraints = false
+                  let bar = UIStackView()
+                  bar.distribution = .fillEqually
+                  for (title, action) in [("Live AN", #selector(toggleFollow(_:))), ("3D AN", #selector(toggleThree(_:))), ("Beenden", #selector(closeDrive))] {
+                      let b = UIButton(type: .system)
+                      b.setTitle(title, for: .normal)
+                      b.addTarget(self, action: action, for: .touchUpInside)
+                      bar.addArrangedSubview(b)
+                  }
+                  info.textColor = .white
+                  info.numberOfLines = 0
+                  info.text = "GPS wird gesucht"
+                  stack.addArrangedSubview(bar)
+                  stack.addArrangedSubview(info)
+                  stack.addArrangedSubview(map)
+                  view.addSubview(stack)
+                  NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), stack.leadingAnchor.constraint(equalTo: view.leadingAnchor), stack.trailingAnchor.constraint(equalTo: view.trailingAnchor), bar.heightAnchor.constraint(equalToConstant: 48)])
+                  gps.delegate = self
+                  gps.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+                  gps.requestWhenInUseAuthorization()
+                  gps.startUpdatingLocation()
+              }
+              @objc func toggleFollow(_ b: UIButton) { follow.toggle(); b.setTitle(follow ? "Live AN" : "Live AUS", for: .normal) }
+              @objc func toggleThree(_ b: UIButton) { three.toggle(); b.setTitle(three ? "3D AN" : "3D AUS", for: .normal); if let l = gps.location { camera(l) } }
+              @objc func closeDrive() { gps.stopUpdatingLocation(); dismiss(animated: true) }
+              func camera(_ l: CLLocation) {
+                  let heading = l.course >= 0 ? l.course : map.camera.heading
+                  let cam = MKMapCamera(lookingAtCenter: l.coordinate, fromDistance: max(350, min(1200, 350 + max(0,l.speed)*20)), pitch: three ? 55 : 0, heading: heading)
+                  map.setCamera(cam, animated: true)
+              }
+              func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+                  guard let l = locations.last else { return }
+                  if follow { camera(l) }
+                  guard !requested else { return }; requested = true
+                  let parts = destination.split(separator: ",").compactMap { Double($0) }
+                  if parts.count == 2, CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1])) { route(l, CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1])) }
+                  else { CLGeocoder().geocodeAddressString(destination) { [weak self] marks, error in
+                      guard let self = self else { return }
+                      if let c = marks?.first?.location?.coordinate { self.route(l,c) } else { self.info.text = "Ziel nicht gefunden" }
+                  } }
+              }
+              func route(_ l: CLLocation, _ c: CLLocationCoordinate2D) {
+                  let r = MKDirections.Request()
+                  r.source = MKMapItem(placemark: MKPlacemark(coordinate: l.coordinate))
+                  r.destination = MKMapItem(placemark: MKPlacemark(coordinate: c))
+                  r.transportType = .automobile
+                  MKDirections(request: r).calculate { [weak self] response, error in
+                      guard let self = self else { return }
+                      guard let route = response?.routes.first else { self.info.text = "Route nicht verfügbar"; return }
+                      self.map.addOverlay(route.polyline)
+                      self.info.text = String(format: "%.1f km · %.0f Min.", route.distance/1000, route.expectedTravelTime/60)
+                  }
+              }
+              func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+                  if let line = overlay as? MKPolyline { let r = MKPolylineRenderer(polyline: line); r.strokeColor = .systemBlue; r.lineWidth = 7; return r }
+                  return MKOverlayRenderer(overlay: overlay)
+              }
+          }
           SWIFT
           xcrun --sdk iphoneos swiftc -parse-as-library -target arm64-apple-ios16.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" /tmp/main.swift -o "$APP/SobotecAppStore"
           cat > "$APP/Info.plist" <<'PLIST'
@@ -97,7 +177,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_id }}</string>
-          <key>CFBundleShortVersionString</key><string>2.1.8</string>
+          <key>CFBundleShortVersionString</key><string>2.1.9</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>NSLocationWhenInUseUsageDescription</key><string>Der Standort wird für die Navigation zur Filiale benötigt.</string>
