@@ -1,4 +1,4 @@
-name: Navigator 2.1.14 Stable Guidance
+name: Navigator 2.1.15 Apple Style Driving
 on:
   workflow_dispatch:
   push:
@@ -165,17 +165,25 @@ jobs:
                   info.numberOfLines = 0
                   info.text = "GPS wird gesucht"
                   stack.addArrangedSubview(bar)
-                  stack.addArrangedSubview(info)
                   maneuver.textColor = .white
-                  maneuver.backgroundColor = UIColor(red:0.08,green:0.38,blue:0.25,alpha:1)
+                  maneuver.backgroundColor = UIColor(white:0.09,alpha:1)
                   maneuver.layer.cornerRadius = 12
                   maneuver.clipsToBounds = true
-                  maneuver.font = .systemFont(ofSize: 19, weight: .semibold)
+                  maneuver.font = .systemFont(ofSize: 26, weight: .bold)
                   maneuver.numberOfLines = 0
                   maneuver.textAlignment = .center
                   maneuver.text = "Abbiegeassistent · Route wird gesucht"
                   stack.addArrangedSubview(maneuver)
                   stack.addArrangedSubview(map)
+                  info.backgroundColor = .white
+                  info.textColor = .black
+                  info.font = .systemFont(ofSize: 19, weight: .semibold)
+                  info.textAlignment = .center
+                  info.layer.cornerRadius = 14
+                  info.clipsToBounds = true
+                  stack.addArrangedSubview(info)
+                  maneuver.heightAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true
+                  info.heightAnchor.constraint(greaterThanOrEqualToConstant: 58).isActive = true
                   view.addSubview(stack)
                   NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), stack.leadingAnchor.constraint(equalTo: view.leadingAnchor), stack.trailingAnchor.constraint(equalTo: view.trailingAnchor), bar.heightAnchor.constraint(equalToConstant: 48)])
                   gps.delegate = self
@@ -201,7 +209,10 @@ jobs:
               @objc func closeDrive() { speech.stopSpeaking(at:.immediate); try? AVAudioSession.sharedInstance().setActive(false, options:.notifyOthersOnDeactivation); gps.stopUpdatingLocation(); (parent as? StoreController)?.removeDrive() }
               func camera(_ l: CLLocation) {
                   let heading = l.course >= 0 ? l.course : map.camera.heading
-                  let cam = MKMapCamera(lookingAtCenter: l.coordinate, fromDistance: max(350, min(1200, 350 + max(0,l.speed)*20)), pitch: three ? 55 : 0, heading: heading)
+                  let ahead = three ? 100.0 : 0.0
+                  let radians = heading * .pi / 180
+                  let center = CLLocationCoordinate2D(latitude:l.coordinate.latitude + cos(radians)*ahead/111320, longitude:l.coordinate.longitude + sin(radians)*ahead/(111320*max(0.2,cos(l.coordinate.latitude * .pi / 180))))
+                  let cam = MKMapCamera(lookingAtCenter: center, fromDistance: max(350, min(1200, 350 + max(0,l.speed)*20)), pitch: three ? 65 : 0, heading: heading)
                   map.setCamera(cam, animated: false)
               }
               func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
@@ -254,7 +265,7 @@ jobs:
                       if progress > at + 35 { stepIndex += 1; continue }
                       let meters = max(0,at-progress)
                       let instruction = steps[stepIndex].instructions
-                      maneuver.text = String(format:"%.0f m",meters) + " · " + instruction
+                      maneuver.text = (meters >= 1000 ? String(format:"%.1f km",meters/1000) : String(format:"%.0f m",meters)) + "\n" + instruction
                       let band = meters <= 55 ? 0 : meters <= 350 ? 1 : 2
                       let key = String(stepIndex) + ":" + String(band)
                       if band < 2 && !spoken.contains(key) && !muted && !speech.isSpeaking && Date().timeIntervalSince(lastSpeech) >= 12 {
@@ -284,7 +295,7 @@ jobs:
                   }
               }
               func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-                  if let line = overlay as? MKPolyline { let r = MKPolylineRenderer(polyline: line); r.strokeColor = .systemBlue; r.lineWidth = 7; return r }
+                  if let line = overlay as? MKPolyline { let r = MKPolylineRenderer(polyline: line); r.strokeColor = .systemBlue; r.lineWidth = 10; return r }
                   return MKOverlayRenderer(overlay: overlay)
               }
           }
@@ -300,7 +311,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_id }}</string>
-          <key>CFBundleShortVersionString</key><string>2.1.14</string>
+          <key>CFBundleShortVersionString</key><string>2.1.15</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>NSLocationWhenInUseUsageDescription</key><string>Der Standort wird für die Navigation zur Filiale benötigt.</string>
