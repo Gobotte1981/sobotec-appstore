@@ -1,4 +1,4 @@
-name: Navigator 2.1.13 German Voice Navigation
+name: Navigator 2.1.14 Stable Guidance
 on:
   workflow_dispatch:
   push:
@@ -132,6 +132,9 @@ jobs:
               var lastRoute = Date.distantPast
               var routeBusy = false
               var activeRoute: MKRoute?
+              var offRouteSince: Date?
+              var lastSpeech = Date.distantPast
+              var progress = 0.0
               var steps: [MKRoute.Step] = []
               var stepIndex = 0
               var follow = true
@@ -186,7 +189,8 @@ jobs:
               @objc func toggleThree(_ b: UIButton) { three.toggle(); b.setTitle(three ? "3D AN" : "3D AUS", for: .normal); if let l = gps.location { camera(l) } }
               @objc func toggleSound(_ b: UIButton) { muted.toggle(); b.setTitle(muted ? "Ton AUS" : "Ton AN", for:.normal); if muted { speech.stopSpeaking(at:.immediate) } }
               func say(_ text: String) {
-                  guard !muted, !text.isEmpty else { return }
+                  guard !muted, !text.isEmpty, !speech.isSpeaking, Date().timeIntervalSince(lastSpeech) >= 12 else { return }
+                  lastSpeech = Date()
                   try? AVAudioSession.sharedInstance().setCategory(.playback, mode:.voicePrompt, options:[.duckOthers,.interruptSpokenAudioAndMixWithOthers])
                   try? AVAudioSession.sharedInstance().setActive(true)
                   let u = AVSpeechUtterance(string:text)
@@ -203,9 +207,15 @@ jobs:
               func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
                   guard let l = locations.last else { return }
                   if follow && !view.isHidden && Date().timeIntervalSince(lastCamera) >= 1 { lastCamera = Date(); camera(l) }
-                  updateManeuver(l)
-                  if let end = routeEnd, !routeBusy, Date().timeIntervalSince(lastRoute) > 30, l.horizontalAccuracy > 0, l.horizontalAccuracy < 40 {
-                      route(l,end)
+                  if l.horizontalAccuracy > 0 && l.horizontalAccuracy < 40 {
+                      updateManeuver(l)
+                      if let end = routeEnd, let route = activeRoute, !routeBusy {
+                          let match = projection(l, route.polyline)
+                          if match.0 > 65 {
+                              if offRouteSince == nil { offRouteSince = Date() }
+                              if Date().timeIntervalSince(offRouteSince ?? Date()) > 12 && Date().timeIntervalSince(lastRoute) > 45 { offRouteSince = nil; routeAgain(l,end) }
+                          } else { offRouteSince = nil }
+                      }
                   }
                   guard !requested else { return }; requested = true
                   let parts = destination.split(separator: ",").compactMap { Double($0) }
@@ -215,27 +225,46 @@ jobs:
                       if let c = marks?.first?.location?.coordinate { self.route(l,c) } else { self.info.text = "Ziel nicht gefunden" }
                   } }
               }
+              func routeAgain(_ l: CLLocation, _ c: CLLocationCoordinate2D) { route(l,c) }
+              func projection(_ l: CLLocation, _ line: MKPolyline) -> (Double,Double) {
+                  guard line.pointCount > 1 else { return (Double.infinity,0) }
+                  let p = MKMapPoint(l.coordinate), pts = line.points()
+                  var best = Double.infinity, along = 0.0, total = 0.0
+                  for i in 1..<line.pointCount {
+                      let a = pts[i-1], b = pts[i], dx = b.x-a.x, dy = b.y-a.y
+                      let denom = dx*dx+dy*dy
+                      let t = denom > 0 ? max(0,min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/denom)) : 0
+                      let q = MKMapPoint(x:a.x+t*dx,y:a.y+t*dy)
+                      let d = p.distance(to:q), len = a.distance(to:b)
+                      if d < best { best = d; along = total+t*len }
+                      total += len
+                  }
+                  return (best,along)
+              }
               func updateManeuver(_ l: CLLocation) {
-                  guard stepIndex < steps.count else { return }
-                  while stepIndex + 1 < steps.count {
+                  guard let route = activeRoute, !steps.isEmpty else { return }
+                  let match = projection(l,route.polyline)
+                  guard match.0 < 65 else { return }
+                  progress = max(progress,match.1)
+                  while stepIndex < steps.count {
                       let p = steps[stepIndex].polyline
-                      guard p.pointCount > 0 else { break }
-                      let c = p.points()[p.pointCount - 1].coordinate
-                      if l.distance(from: CLLocation(latitude:c.latitude,longitude:c.longitude)) < 30 { stepIndex += 1 } else { break }
+                      if p.pointCount == 0 { stepIndex += 1; continue }
+                      let c = p.points()[0].coordinate
+                      let at = projection(CLLocation(latitude:c.latitude,longitude:c.longitude),route.polyline).1
+                      if progress > at + 35 { stepIndex += 1; continue }
+                      let meters = max(0,at-progress)
+                      let instruction = steps[stepIndex].instructions
+                      maneuver.text = String(format:"%.0f m",meters) + " · " + instruction
+                      let band = meters <= 55 ? 0 : meters <= 350 ? 1 : 2
+                      let key = String(stepIndex) + ":" + String(band)
+                      if band < 2 && !spoken.contains(key) && !muted && !speech.isSpeaking && Date().timeIntervalSince(lastSpeech) >= 12 {
+                          spoken.insert(key)
+                          if band == 0 { spoken.insert(String(stepIndex)+":1") }
+                          say(band == 0 ? instruction : "In etwa " + String(max(50,Int(meters/50)*50)) + " Metern. " + instruction)
+                      }
+                      break
                   }
-                  let step = steps[stepIndex]
-                  let p = step.polyline
-                  guard p.pointCount > 0 else { return }
-                  let instruction = step.instructions
-                  let c = p.points()[0].coordinate
-                  let meters = l.distance(from: CLLocation(latitude:c.latitude,longitude:c.longitude))
-                  maneuver.text = (meters >= 1000 ? String(format:"%.1f km",meters/1000) : String(format:"%.0f m",meters)) + " · " + instruction
-                  let band = meters < 65 ? 0 : meters < 300 ? 1 : meters < 900 ? 2 : 3
-                  let key = instruction + String(Int(c.latitude * 10000)) + String(Int(c.longitude * 10000)) + String(band)
-                  if band < 3 && !spoken.contains(key) {
-                      spoken.insert(key)
-                      say(band == 0 ? instruction : "In etwa " + String(Int(meters / 50) * 50) + " Metern. " + instruction)
-                  }
+                  if stepIndex >= steps.count { maneuver.text = "Route folgen" }
               }
               func route(_ l: CLLocation, _ c: CLLocationCoordinate2D) {
                   routeEnd = c; lastRoute = Date(); routeBusy = true
@@ -249,7 +278,7 @@ jobs:
                       guard let route = response?.routes.first else { self.info.text = "Route nicht verfügbar"; return }
                       self.map.removeOverlays(self.map.overlays); self.activeRoute = route
                       self.map.addOverlay(route.polyline)
-                      self.steps = route.steps.filter { !$0.instructions.isEmpty }; self.stepIndex = 0; self.updateManeuver(l)
+                      self.steps = route.steps.filter { !$0.instructions.isEmpty }; self.stepIndex = 0; self.progress = 0; self.spoken.removeAll(); self.updateManeuver(l)
                       let eta = DateFormatter(); eta.locale = Locale(identifier:"de_DE"); eta.dateFormat = "HH:mm"
                       self.info.text = String(format: "%.1f km · %.0f Min. · Ankunft ", route.distance/1000, route.expectedTravelTime/60) + eta.string(from:Date().addingTimeInterval(route.expectedTravelTime))
                   }
@@ -271,7 +300,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_id }}</string>
-          <key>CFBundleShortVersionString</key><string>2.1.13</string>
+          <key>CFBundleShortVersionString</key><string>2.1.14</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>NSLocationWhenInUseUsageDescription</key><string>Der Standort wird für die Navigation zur Filiale benötigt.</string>
