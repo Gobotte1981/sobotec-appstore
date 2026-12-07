@@ -1,5 +1,5 @@
 name: Navigator 2.1.15 Apple Style Driving
-on:
+"on":
   workflow_dispatch:
   push:
     branches: [main]
@@ -16,12 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {app: Woolworth-Navigator, bundle: de.sobotec.navigator, url: 'https://shiny-block-f089.sobotec-allround.workers.dev'}
+          - app: Woolworth-Navigator
+            bundle: de.sobotec.navigator
+            url: 'https://shiny-block-f089.sobotec-allround.workers.dev'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Compile native iOS wrapper
-        run: |
+        run: |2
           mkdir -p Payload/SobotecAppStore.app
           APP=Payload/SobotecAppStore.app
           cat > /tmp/main.swift <<'SWIFT'
@@ -372,7 +374,7 @@ jobs:
           FUSION_PROFILE: ${{ secrets.PROFILE_FUSION_BASE64 }}
           APP_NAME: ${{ matrix.app }}
           BUNDLE: ${{ matrix.bundle }}
-        run: |
+        run: |2
           set -euo pipefail
           umask 077
           APP=Payload/SobotecAppStore.app
@@ -480,7 +482,7 @@ jobs:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           AWS_DEFAULT_REGION: auto
           APP_NAME: ${{ matrix.app }}
-        run: |
+        run: |2
           set -euo pipefail
           test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" && test -n "$R2_ENDPOINT"
           [[ "$R2_ENDPOINT" == https://*.r2.cloudflarestorage.com ]]
