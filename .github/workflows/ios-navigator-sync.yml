@@ -1,4 +1,4 @@
-name: Navigator 2.1.18 Performance Edition
+name: Navigator 2.1.19 Glass Edition
 "on":
   workflow_dispatch:
   push:
@@ -38,7 +38,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_id }}</string>
-          <key>CFBundleShortVersionString</key><string>2.1.18</string>
+          <key>CFBundleShortVersionString</key><string>2.1.19</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>NSLocationWhenInUseUsageDescription</key><string>Der Standort wird für die Navigation zur Filiale benötigt.</string>
@@ -220,6 +220,6 @@ jobs:
 
 # Restart requested for Navigator 2.1.9
 
-# Rebuild Navigator 2.1.18 on request
+# Rebuild Navigator 2.1.19 on request
 
 # Retry Navigator build requested
