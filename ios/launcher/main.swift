@@ -78,16 +78,14 @@ struct Home: View {
  var body: some View {
  GeometryReader { geo in
  ZStack {
- LinearGradient(colors:[.black,tint.opacity(0.55),.indigo.opacity(0.65),.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
- Circle().fill(tint.opacity(0.45)).frame(width:360).blur(radius:85).offset(x:animateBackground ? 170 : 70,y:animateBackground ? -150 : -240)
- Circle().fill(Color.purple.opacity(0.35)).frame(width:320).blur(radius:85).offset(x:animateBackground ? -70 : -180,y:animateBackground ? 160 : 280)
+ LinearGradient(colors:[Color(red:0.08,green:0.10,blue:0.14),Color(red:0.15,green:0.19,blue:0.25)],startPoint:.top,endPoint:.bottom).ignoresSafeArea()
  VStack(spacing:geo.size.width > 650 ? 22 : 14) {
- HStack { Text("SOBOTEC • HYPER GLASS").font(.caption.weight(.semibold)); Spacer(); Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
+ HStack { Text("Sobotec").font(.caption.weight(.semibold)); Spacer(); Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
  if showClock && !drawer && search.isEmpty {
  VStack(alignment:.leading,spacing:4) {
  TimelineView(.periodic(from:Date(),by:30)) { context in Text(context.date,style:.time).font(.system(size:65,weight:.light,design:.rounded)) }
  Text(Date(),style:.date).font(.headline)
- }.frame(maxWidth:.infinity,alignment:.leading).padding(18).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(LinearGradient(colors:[.white.opacity(0.65),.clear,tint.opacity(0.6)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.2))
+ }.frame(maxWidth:.infinity,alignment:.leading).padding(18).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(.white.opacity(0.15),lineWidth:0.5))
  }
  if !drawer && search.isEmpty && folder.isEmpty {
  ScrollView(.horizontal,showsIndicators:false) {
@@ -98,8 +96,8 @@ struct Home: View {
  HStack { Image(systemName:app.icon).font(.system(size:iconSize * 0.48,weight:.medium)); Spacer(); Image(systemName:"arrow.up.right").font(.caption.bold()) }
  Spacer(minLength:0)
  Text(app.name).font(.headline)
- Text("Direkt starten").font(.caption2).opacity(0.8)
- }.padding(15).frame(width:geo.size.width > 650 ? 210 : 146,height:110).background(LinearGradient(colors:iconColors(app).map{$0.opacity(0.55)},startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:25)).overlay(RoundedRectangle(cornerRadius:25).strokeBorder(.white.opacity(0.35),lineWidth:1))
+ 
+ }.padding(15).frame(width:geo.size.width > 650 ? 210 : 146,height:110).background(LinearGradient(colors:[Color.white.opacity(0.12),Color.white.opacity(0.05)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:25)).overlay(RoundedRectangle(cornerRadius:25).strokeBorder(.white.opacity(0.35),lineWidth:1))
  }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion))
  }
  }
@@ -112,7 +110,7 @@ struct Home: View {
  ForEach(filtered) { app in tile(app) }
  }.padding(.vertical,8)
  }
- HStack(spacing: max(8,min(28,geo.size.width * 0.035))) { ForEach(dockApps) { app in tile(app, label:false, iconSize:max(36,min(76,(geo.size.width - 80) / CGFloat(max(4,dockApps.count)) * 0.68))) } }.padding(.horizontal,max(12,min(32,geo.size.width * 0.035))).padding(.vertical,max(8,min(16,geo.size.height * 0.018))).frame(maxWidth:min(geo.size.width * 0.94,620)).frame(maxWidth:.infinity).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(LinearGradient(colors:[.white.opacity(0.65),.clear,tint.opacity(0.7)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.2))
+ HStack(spacing: max(8,min(28,geo.size.width * 0.035))) { ForEach(dockApps) { app in tile(app, label:false, iconSize:max(36,min(76,(geo.size.width - 80) / CGFloat(max(4,dockApps.count)) * 0.68))) } }.padding(.horizontal,max(12,min(32,geo.size.width * 0.035))).padding(.vertical,max(8,min(16,geo.size.height * 0.018))).frame(maxWidth:min(geo.size.width * 0.94,620)).frame(maxWidth:.infinity).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(.white.opacity(0.15),lineWidth:0.5))
  }.padding(.horizontal,geo.size.width > 650 ? 42 : 16).padding(.vertical,geo.size.width > 650 ? 24 : 8)
  .simultaneousGesture(DragGesture(minimumDistance:45).onEnded { v in if abs(v.translation.width) > abs(v.translation.height) { return }; if v.startLocation.y > geo.size.height * 0.75 && v.translation.height < -65 { drawer = true; folder = "" }; if v.startLocation.y < 85 && v.translation.height > 65 { control = true } })
  }.foregroundStyle(.white)
@@ -171,9 +169,9 @@ struct EmbeddedWeb: UIViewRepresentable {
 struct SpringTileStyle: ButtonStyle {
  let enabled: Bool
  func makeBody(configuration: Configuration) -> some View {
- configuration.label.scaleEffect(configuration.isPressed && enabled ? 0.88 : 1)
- .rotationEffect(.degrees(configuration.isPressed && enabled ? -3 : 0))
+ configuration.label.scaleEffect(configuration.isPressed && enabled ? 0.96 : 1)
+ 
  .opacity(configuration.isPressed ? 0.85 : 1)
- .animation(enabled ? .spring(response:0.32,dampingFraction:0.48) : nil,value:configuration.isPressed)
+ .animation(enabled ? .spring(response:0.32,dampingFraction:0.85) : nil,value:configuration.isPressed)
  }
 }
