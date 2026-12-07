@@ -24,7 +24,7 @@ class StoreController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
             guard let self = self else { return }; self.layoutBusy = false
             guard let d = self.drive else { return }
             guard let r = value as? [String: Double], let x = r["x"], let y = r["y"], let w = r["w"], let h = r["h"], w > 0, h > 0 else { d.view.isHidden = true; return }
-            let frame = self.web.convert(CGRect(x:x,y:y,width:w,height:h), to:self.view).intersection(self.web.frame)
+            let frame = self.view.bounds
             if !frame.isNull && d.view.frame != frame { d.view.frame = frame }
             d.view.isHidden = false
         }
@@ -98,6 +98,7 @@ class DriveController: UIViewController, CLLocationManagerDelegate, MKMapViewDel
     let gps = CLLocationManager()
     let info = UILabel()
     let maneuver = UILabel()
+    let turnIcon = UIImageView()
     let speech = AVSpeechSynthesizer()
     var muted = false
     var spoken = Set<String>()
@@ -123,42 +124,63 @@ class DriveController: UIViewController, CLLocationManagerDelegate, MKMapViewDel
         map.showsCompass = true
         map.showsTraffic = true
         map.showsBuildings = true
-        let stack = UIStackView()
-        stack.axis = .vertical
-        stack.translatesAutoresizingMaskIntoConstraints = false
+        map.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(map)
         let bar = UIStackView()
         bar.distribution = .fillEqually
-        for (title, action) in [("Live AN", #selector(toggleFollow(_:))), ("3D AN", #selector(toggleThree(_:))), ("Ton AN", #selector(toggleSound(_:))), ("Beenden", #selector(closeDrive))] {
+        bar.spacing = 2
+        bar.backgroundColor = UIColor(white:0.08,alpha:0.92)
+        bar.layer.cornerRadius = 12
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        for (title, action) in [("Live AN", #selector(toggleFollow(_:))), ("3D AN", #selector(toggleThree(_:))), ("Ton AN", #selector(toggleSound(_:))), ("Ende", #selector(closeDrive))] {
             let b = UIButton(type: .system)
             b.setTitle(title, for: .normal)
+            b.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+            b.tintColor = .white
             b.addTarget(self, action: action, for: .touchUpInside)
             bar.addArrangedSubview(b)
         }
-        info.textColor = .white
-        info.numberOfLines = 0
-        info.text = "GPS wird gesucht"
-        stack.addArrangedSubview(bar)
+        let card = UIStackView(arrangedSubviews:[turnIcon,maneuver])
+        card.axis = .horizontal
+        card.alignment = .center
+        card.spacing = 8
+        card.isLayoutMarginsRelativeArrangement = true
+        card.layoutMargins = UIEdgeInsets(top:6,left:10,bottom:6,right:10)
+        card.backgroundColor = UIColor(white:0.08,alpha:0.94)
+        card.layer.cornerRadius = 12
+        card.translatesAutoresizingMaskIntoConstraints = false
+        turnIcon.tintColor = .white
+        turnIcon.contentMode = .scaleAspectFit
+        turnIcon.image = UIImage(systemName:"arrow.up")
         maneuver.textColor = .white
-        maneuver.backgroundColor = UIColor(white:0.09,alpha:1)
-        maneuver.layer.cornerRadius = 12
-        maneuver.clipsToBounds = true
-        maneuver.font = .systemFont(ofSize: 26, weight: .bold)
-        maneuver.numberOfLines = 0
-        maneuver.textAlignment = .center
-        maneuver.text = "Abbiegeassistent · Route wird gesucht"
-        stack.addArrangedSubview(maneuver)
-        stack.addArrangedSubview(map)
-        info.backgroundColor = .white
-        info.textColor = .black
-        info.font = .systemFont(ofSize: 19, weight: .semibold)
+        maneuver.font = .systemFont(ofSize: 15, weight: .semibold)
+        maneuver.numberOfLines = 3
+        maneuver.adjustsFontSizeToFitWidth = true
+        maneuver.minimumScaleFactor = 0.8
+        maneuver.text = "Route wird gesucht"
+        info.text = "GPS wird gesucht"
+        info.backgroundColor = UIColor(white:0.08,alpha:0.94)
+        info.textColor = .white
+        info.font = .systemFont(ofSize: 14, weight: .semibold)
         info.textAlignment = .center
-        info.layer.cornerRadius = 14
+        info.adjustsFontSizeToFitWidth = true
+        info.minimumScaleFactor = 0.75
+        info.layer.cornerRadius = 12
         info.clipsToBounds = true
-        stack.addArrangedSubview(info)
-        maneuver.heightAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true
-        info.heightAnchor.constraint(greaterThanOrEqualToConstant: 58).isActive = true
-        view.addSubview(stack)
-        NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), stack.leadingAnchor.constraint(equalTo: view.leadingAnchor), stack.trailingAnchor.constraint(equalTo: view.trailingAnchor), bar.heightAnchor.constraint(equalToConstant: 48)])
+        info.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(card); view.addSubview(bar); view.addSubview(info)
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            map.topAnchor.constraint(equalTo:view.topAnchor), map.bottomAnchor.constraint(equalTo:view.bottomAnchor), map.leadingAnchor.constraint(equalTo:view.leadingAnchor), map.trailingAnchor.constraint(equalTo:view.trailingAnchor),
+            card.topAnchor.constraint(equalTo:safe.topAnchor,constant:6), card.leadingAnchor.constraint(equalTo:safe.leadingAnchor,constant:8), card.trailingAnchor.constraint(lessThanOrEqualTo:safe.trailingAnchor,constant:-8), card.widthAnchor.constraint(lessThanOrEqualToConstant:340), card.heightAnchor.constraint(equalToConstant:68),
+            turnIcon.widthAnchor.constraint(equalToConstant:32), turnIcon.heightAnchor.constraint(equalToConstant:32),
+            bar.bottomAnchor.constraint(equalTo:safe.bottomAnchor,constant:-4), bar.trailingAnchor.constraint(equalTo:safe.trailingAnchor,constant:-8), bar.leadingAnchor.constraint(greaterThanOrEqualTo:safe.leadingAnchor,constant:8), bar.widthAnchor.constraint(lessThanOrEqualToConstant:320), bar.heightAnchor.constraint(equalToConstant:44),
+            info.bottomAnchor.constraint(equalTo:bar.topAnchor,constant:-4), info.trailingAnchor.constraint(equalTo:bar.trailingAnchor), info.widthAnchor.constraint(equalTo:bar.widthAnchor), info.heightAnchor.constraint(equalToConstant:30)
+        ])
+        // Prefer a compact control strip on wide displays.
+        let preferredWidth = bar.widthAnchor.constraint(equalTo:safe.widthAnchor,multiplier:0.92)
+        preferredWidth.priority = .defaultHigh
+        preferredWidth.isActive = true
         gps.delegate = self
         gps.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         gps.activityType = .automotiveNavigation
@@ -238,6 +260,9 @@ class DriveController: UIViewController, CLLocationManagerDelegate, MKMapViewDel
             if progress > at + 35 { stepIndex += 1; continue }
             let meters = max(0,at-progress)
             let instruction = steps[stepIndex].instructions
+            let lower = instruction.lowercased()
+            let symbol = lower.contains("kreisverkehr") ? "arrow.trianglehead.clockwise.rotate.90" : (lower.contains("links") || lower.contains("left")) ? "arrow.turn.up.left" : (lower.contains("rechts") || lower.contains("right")) ? "arrow.turn.up.right" : "arrow.up"
+            turnIcon.image = UIImage(systemName:symbol) ?? UIImage(systemName:"arrow.up")
             maneuver.text = (meters >= 1000 ? String(format:"%.1f km",meters/1000) : String(format:"%.0f m",meters)) + "\n" + instruction
             let band = meters <= 55 ? 0 : meters <= 350 ? 1 : 2
             let key = String(stepIndex) + ":" + String(band)
