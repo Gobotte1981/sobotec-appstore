@@ -85,9 +85,26 @@ struct Home: View {
  }
  func tile(_ app:Entry,label:Bool = true) -> some View {
  Button { launch(app) } label: { VStack(spacing:5) {
- Image(systemName:app.icon).font(.system(size:27,weight:.medium)).frame(width:55,height:55).background(LinearGradient(colors:[palette[app.color].opacity(0.9),palette[app.color].opacity(0.25)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:17)).overlay(RoundedRectangle(cornerRadius:17).stroke(.white.opacity(0.45))).shadow(color:.black.opacity(0.35),radius:5,y:4)
+ ZStack {
+ RoundedRectangle(cornerRadius:15).fill(LinearGradient(colors:iconColors(app),startPoint:.topLeading,endPoint:.bottomTrailing))
+ RoundedRectangle(cornerRadius:15).fill(LinearGradient(colors:[.white.opacity(0.28),.clear,.black.opacity(0.12)],startPoint:.top,endPoint:.bottom))
+ Image(systemName:app.icon).font(.system(size:29,weight:.semibold)).foregroundStyle(app.name == "Notizen" || app.name == "Kalender" ? Color.black.opacity(0.8) : Color.white).shadow(color:.black.opacity(0.15),radius:1,y:1)
+ }.frame(width:58,height:58).overlay(RoundedRectangle(cornerRadius:15).strokeBorder(.white.opacity(0.28),lineWidth:1)).shadow(color:.black.opacity(0.28),radius:5,y:3)
  if label { Text(app.name).font(.system(size:11)).lineLimit(1); if app.url.isEmpty { Text("iOS").font(.system(size:8)).foregroundStyle(.secondary) } }
  }.frame(maxWidth:.infinity) }.buttonStyle(.plain)
+ }
+ func iconColors(_ app:Entry) -> [Color] {
+ switch app.name {
+ case "Telefon","Nachrichten","FaceTime": return [Color(red:0.38,green:0.88,blue:0.30),Color(red:0.02,green:0.63,blue:0.32)]
+ case "Safari","Mail","Apple App Store","Dateien","Wetter": return [.cyan,.blue]
+ case "Musik","Kalender": return app.name == "Kalender" ? [.white,Color(red:0.88,green:0.90,blue:0.94)] : [.pink,.red]
+ case "Notizen": return [.white,.yellow]
+ case "Kamera","Einstellungen","Uhr","Wallet","Apple TV": return [.gray,.black]
+ case "Fotos": return [.orange,.pink,.purple]
+ case "Karten","Navigator": return [.mint,.blue]
+ case "Rechner","Bücher": return [.yellow,.orange]
+ default: return [palette[app.color],palette[app.color].opacity(0.55)]
+ }
  }
  func launch(_ app:Entry) { if app.name == "Einstellungen" { settings = true; return }; guard !app.url.isEmpty, let url = URL(string:app.url) else { message = "Diese System-App kann iOS nicht direkt aus dem Launcher öffnen."; return }; openURL(url) { ok in if !ok { message = "Dieser App-Link wird auf dem Gerät nicht unterstützt." } } }
 }
