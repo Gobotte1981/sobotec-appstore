@@ -492,3 +492,5 @@ jobs:
 # Rebuild Navigator 2.1.7 for current deployment
 
 # Restart requested for Navigator 2.1.9
+
+# Rebuild Navigator 2.1.15 on request
