@@ -1,0 +1,37 @@
+name: Sobotec Linux Test IPA
+on:
+  push:
+    branches: [linux-test]
+    paths: ['.github/workflows/linux-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - name: Fetch upstream iSH source
+        run: |
+          git clone --recurse-submodules https://github.com/ish-app/ish.git upstream
+          git -C upstream rev-parse HEAD | tee upstream-revision.txt
+      - name: Install build dependencies
+        run: brew install llvm lld ninja libarchive meson
+      - name: Build Linux emulator
+        working-directory: upstream
+        run: |
+          xcodebuild -project iSH.xcodeproj -scheme iSH -configuration Release -arch arm64 -sdk iphoneos -derivedDataPath "$RUNNER_TEMP/ish-build" ROOT_BUNDLE_IDENTIFIER=de.sobotec.linux CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          APP=$(find "$RUNNER_TEMP/ish-build/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$APP"
+          cp -R "$APP" Payload/
+          zip -qry Sobotec-Linux-Test.ipa Payload
+          git -C upstream archive --format=tar.gz -o "$GITHUB_WORKSPACE/ish-source.tar.gz" HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sobotec-Linux-Test
+          path: |
+            Sobotec-Linux-Test.ipa
+            upstream-revision.txt
+            ish-source.tar.gz
