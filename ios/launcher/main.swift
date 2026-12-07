@@ -87,13 +87,9 @@ struct Home: View {
  func tile(_ app:Entry,label:Bool = true) -> some View {
  Button { launch(app) } label: { VStack(spacing:5) {
  ZStack {
- RoundedRectangle(cornerRadius:19).fill(LinearGradient(colors:iconColors(app).map { $0.opacity(0.82) },startPoint:.topLeading,endPoint:.bottomTrailing))
- RoundedRectangle(cornerRadius:19).fill(.ultraThinMaterial).opacity(0.22)
- RoundedRectangle(cornerRadius:19).strokeBorder(LinearGradient(colors:[.white.opacity(0.95),.white.opacity(0.08),palette[app.color].opacity(0.9)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.5)
- Ellipse().fill(.white.opacity(0.36)).frame(width:40,height:12).blur(radius:5).offset(y:-19)
- RoundedRectangle(cornerRadius:19).fill(LinearGradient(colors:[.white.opacity(0.28),.clear,.black.opacity(0.12)],startPoint:.top,endPoint:.bottom))
- Image(systemName:app.icon).font(.system(size:29,weight:.semibold)).foregroundStyle(app.name == "Notizen" || app.name == "Kalender" ? Color.black.opacity(0.8) : Color.white).shadow(color:.black.opacity(0.15),radius:1,y:1)
- }.frame(width:58,height:58).overlay(RoundedRectangle(cornerRadius:19).strokeBorder(.white.opacity(0.28),lineWidth:1)).shadow(color:palette[app.color].opacity(0.45),radius:9,y:3).shadow(color:.black.opacity(0.6),radius:5,y:7)
+ RoundedRectangle(cornerRadius:15).fill(LinearGradient(colors:iconColors(app),startPoint:.topLeading,endPoint:.bottomTrailing))
+ Image(systemName:app.icon).symbolRenderingMode(.monochrome).font(.system(size:28,weight:.medium)).foregroundStyle(app.name == "Notizen" || app.name == "Kalender" ? Color.black.opacity(0.8) : Color.white)
+ }.frame(width:58,height:58).overlay(RoundedRectangle(cornerRadius:15).strokeBorder(.white.opacity(0.16),lineWidth:0.5)).shadow(color:.black.opacity(0.22),radius:3,y:2)
  if label { Text(app.name).font(.system(size:11)).lineLimit(1); if app.url.isEmpty { Text("iOS").font(.system(size:8)).foregroundStyle(.secondary) } }
  }.frame(maxWidth:.infinity) }.buttonStyle(.plain)
  }
