@@ -1,5 +1,5 @@
 import {account,session} from "./accounts.js";
-const apps={"Sobotec-AppStore.ipa":["de.sobotec.appstore","Sobotec AppStore"],"Woolworth-Navigator.ipa":["de.sobotec.navigator","Woolworth Navigator"],"Sobotec-Fusion.ipa":["de.sobotec.fusion","Sobotec Fusion"]};
+const apps={"Sobotec-AppStore.ipa":["de.sobotec.appstore","Sobotec AppStore"],"Woolworth-Navigator.ipa":["de.sobotec.navigator","Woolworth Navigator"],"Sobotec-Fusion.ipa":["de.sobotec.fusion","Sobotec Fusion"],"Sobotec-Launcher.ipa":["de.sobotec.launcher","Sobotec Launcher"]};
 const enc=new TextEncoder();
 async function mac(secret,s){const k=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",k,enc.encode(s))),x=>x.toString(16).padStart(2,"0")).join("")}
 function equal(a,b){if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
