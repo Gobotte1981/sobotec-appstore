@@ -176,15 +176,15 @@ class DriveController: UIViewController, CLLocationManagerDelegate, MKMapViewDel
         let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             map.topAnchor.constraint(equalTo:view.topAnchor), map.bottomAnchor.constraint(equalTo:view.bottomAnchor), map.leadingAnchor.constraint(equalTo:view.leadingAnchor), map.trailingAnchor.constraint(equalTo:view.trailingAnchor),
-            card.topAnchor.constraint(equalTo:safe.topAnchor,constant:6), card.leadingAnchor.constraint(equalTo:safe.leadingAnchor,constant:8), card.trailingAnchor.constraint(lessThanOrEqualTo:safe.trailingAnchor,constant:-8), card.widthAnchor.constraint(lessThanOrEqualToConstant:340), card.heightAnchor.constraint(equalToConstant:68),
+            card.topAnchor.constraint(equalTo:safe.topAnchor,constant:8), card.centerXAnchor.constraint(equalTo:safe.centerXAnchor), card.leadingAnchor.constraint(greaterThanOrEqualTo:safe.leadingAnchor,constant:12), card.trailingAnchor.constraint(lessThanOrEqualTo:safe.trailingAnchor,constant:-12), card.widthAnchor.constraint(lessThanOrEqualToConstant:440), card.heightAnchor.constraint(equalToConstant:68),
             turnIcon.widthAnchor.constraint(equalToConstant:32), turnIcon.heightAnchor.constraint(equalToConstant:32),
-            bar.bottomAnchor.constraint(equalTo:safe.bottomAnchor,constant:-4), bar.trailingAnchor.constraint(equalTo:safe.trailingAnchor,constant:-8), bar.leadingAnchor.constraint(greaterThanOrEqualTo:safe.leadingAnchor,constant:8), bar.widthAnchor.constraint(lessThanOrEqualToConstant:320), bar.heightAnchor.constraint(equalToConstant:44),
-            info.bottomAnchor.constraint(equalTo:bar.topAnchor,constant:-4), info.trailingAnchor.constraint(equalTo:bar.trailingAnchor), info.widthAnchor.constraint(equalTo:bar.widthAnchor), info.heightAnchor.constraint(equalToConstant:30)
+            bar.bottomAnchor.constraint(equalTo:safe.bottomAnchor,constant:-28), bar.centerXAnchor.constraint(equalTo:safe.centerXAnchor), bar.leadingAnchor.constraint(greaterThanOrEqualTo:safe.leadingAnchor,constant:12), bar.trailingAnchor.constraint(lessThanOrEqualTo:safe.trailingAnchor,constant:-12), bar.widthAnchor.constraint(equalTo:card.widthAnchor), bar.heightAnchor.constraint(equalToConstant:44),
+            info.bottomAnchor.constraint(equalTo:bar.topAnchor,constant:-6), info.centerXAnchor.constraint(equalTo:bar.centerXAnchor), info.widthAnchor.constraint(equalTo:bar.widthAnchor), info.heightAnchor.constraint(equalToConstant:32)
         ])
-        // Prefer a compact control strip on wide displays.
-        let preferredWidth = bar.widthAnchor.constraint(equalTo:safe.widthAnchor,multiplier:0.92)
+        let preferredWidth = card.widthAnchor.constraint(equalTo:safe.widthAnchor,constant:-24)
         preferredWidth.priority = .defaultHigh
         preferredWidth.isActive = true
+        map.layoutMargins = UIEdgeInsets(top:80,left:12,bottom:112,right:12)
         gps.delegate = self
         gps.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         gps.activityType = .automotiveNavigation
