@@ -1,4 +1,4 @@
-name: Navigator 2.1.10 Embedded MapKit
+name: Navigator 2.1.11 Smooth MapKit
 on:
   workflow_dispatch:
   push:
@@ -43,11 +43,15 @@ jobs:
           class StoreController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
               var drive: DriveController?
               var layoutTimer: Timer?
+              var layoutBusy = false
               func layoutDrive() {
+                  guard !layoutBusy else { return }; layoutBusy = true
                   web.evaluateJavaScript("window.nativeDriveBounds ? window.nativeDriveBounds() : null") { [weak self] value, _ in
-                      guard let self = self, let d = self.drive else { return }
+                      guard let self = self else { return }; self.layoutBusy = false
+                      guard let d = self.drive else { return }
                       guard let r = value as? [String: Double], let x = r["x"], let y = r["y"], let w = r["w"], let h = r["h"], w > 0, h > 0 else { d.view.isHidden = true; return }
-                      d.view.frame = self.web.convert(CGRect(x:x,y:y,width:w,height:h), to:self.view).intersection(self.web.frame)
+                      let frame = self.web.convert(CGRect(x:x,y:y,width:w,height:h), to:self.view).intersection(self.web.frame)
+                      if !frame.isNull && d.view.frame != frame { d.view.frame = frame }
                       d.view.isHidden = false
                   }
               }
@@ -69,7 +73,7 @@ jobs:
                   if message.name == "nativeDrive", message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "shiny-block-f089.sobotec-allround.workers.dev", let d = message.body as? String, d.count < 500 {
                       if let old = drive { old.gps.stopUpdatingLocation(); old.willMove(toParent:nil); old.view.removeFromSuperview(); old.removeFromParent() }; layoutTimer?.invalidate()
                       let vc = DriveController(); vc.destination = d; drive = vc; addChild(vc); vc.view.isHidden = true; view.addSubview(vc.view); vc.didMove(toParent:self); layoutDrive()
-                      layoutTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in self?.layoutDrive() }; return
+                      layoutTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in self?.layoutDrive() }; return
                   }
                   guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "sobotec-appstore.sobotec-allround.workers.dev", let raw = message.body as? String, let url = URL(string: raw), url.scheme == "itms-services" else { return }
                   UIApplication.shared.open(url, options: [:]) { ok in
@@ -122,6 +126,7 @@ jobs:
               var follow = true
               var three = true
               var requested = false
+              var lastCamera = Date.distantPast
               override func viewDidLoad() {
                   super.viewDidLoad()
                   view.backgroundColor = .black
@@ -149,6 +154,8 @@ jobs:
                   NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), stack.leadingAnchor.constraint(equalTo: view.leadingAnchor), stack.trailingAnchor.constraint(equalTo: view.trailingAnchor), bar.heightAnchor.constraint(equalToConstant: 48)])
                   gps.delegate = self
                   gps.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+                  gps.activityType = .automotiveNavigation
+                  gps.distanceFilter = 3
                   gps.requestWhenInUseAuthorization()
                   gps.startUpdatingLocation()
               }
@@ -158,11 +165,11 @@ jobs:
               func camera(_ l: CLLocation) {
                   let heading = l.course >= 0 ? l.course : map.camera.heading
                   let cam = MKMapCamera(lookingAtCenter: l.coordinate, fromDistance: max(350, min(1200, 350 + max(0,l.speed)*20)), pitch: three ? 55 : 0, heading: heading)
-                  map.setCamera(cam, animated: true)
+                  map.setCamera(cam, animated: false)
               }
               func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
                   guard let l = locations.last else { return }
-                  if follow { camera(l) }
+                  if follow && !view.isHidden && Date().timeIntervalSince(lastCamera) >= 1 { lastCamera = Date(); camera(l) }
                   guard !requested else { return }; requested = true
                   let parts = destination.split(separator: ",").compactMap { Double($0) }
                   if parts.count == 2, CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1])) { route(l, CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1])) }
@@ -200,7 +207,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_id }}</string>
-          <key>CFBundleShortVersionString</key><string>2.1.10</string>
+          <key>CFBundleShortVersionString</key><string>2.1.11</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>NSLocationWhenInUseUsageDescription</key><string>Der Standort wird für die Navigation zur Filiale benötigt.</string>
