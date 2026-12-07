@@ -14,6 +14,8 @@ struct Home: View {
  @State private var search = ""
  @State private var webPage: URL? = nil
  @State private var animateBackground = false
+ @AppStorage("playfulEffects") private var playfulEffects = true
+ @State private var pulse = false
  @Environment(\.accessibilityReduceMotion) private var reduceMotion
  @State private var drawer = false
  @State private var control = false
@@ -87,6 +89,22 @@ struct Home: View {
  Text(Date(),style:.date).font(.headline)
  }.frame(maxWidth:.infinity,alignment:.leading).padding(18).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(LinearGradient(colors:[.white.opacity(0.65),.clear,tint.opacity(0.6)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.2))
  }
+ if !drawer && search.isEmpty && folder.isEmpty {
+ ScrollView(.horizontal,showsIndicators:false) {
+ HStack(spacing:12) {
+ ForEach(Array(apps.prefix(3))) { app in
+ Button { launch(app) } label: {
+ VStack(alignment:.leading,spacing:10) {
+ HStack { Image(systemName:app.icon).font(.system(size:28,weight:.medium)); Spacer(); Image(systemName:"arrow.up.right").font(.caption.bold()) }
+ Spacer(minLength:0)
+ Text(app.name).font(.headline)
+ Text("Direkt starten").font(.caption2).opacity(0.8)
+ }.padding(15).frame(width:geo.size.width > 650 ? 210 : 146,height:110).background(LinearGradient(colors:iconColors(app).map{$0.opacity(0.55)},startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:25)).overlay(RoundedRectangle(cornerRadius:25).strokeBorder(.white.opacity(0.35),lineWidth:1))
+ }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion))
+ }
+ }
+ }.padding(.vertical,3)
+ }
  HStack { Image(systemName:"magnifyingglass"); TextField("Apps suchen",text:$search); Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill") } }.padding(12).background(.ultraThinMaterial,in:Capsule())
  ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Favoriten","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(9).background(folder == g ? tint.opacity(0.5) : Color.white.opacity(0.12),in:Capsule()) } } }
  ScrollView {
@@ -98,12 +116,12 @@ struct Home: View {
  }.padding(.horizontal,geo.size.width > 650 ? 42 : 16).padding(.vertical,geo.size.width > 650 ? 24 : 8)
  .simultaneousGesture(DragGesture(minimumDistance:45).onEnded { v in if abs(v.translation.width) > abs(v.translation.height) { return }; if v.startLocation.y > geo.size.height * 0.75 && v.translation.height < -65 { drawer = true; folder = "" }; if v.startLocation.y < 85 && v.translation.height > 65 { control = true } })
  }.foregroundStyle(.white)
- }.onAppear { if !reduceMotion { withAnimation(.easeInOut(duration:8).repeatForever(autoreverses:true)) { animateBackground = true } } }.animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:drawer).animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:folder).fullScreenCover(isPresented:Binding(get:{webPage != nil},set:{if !$0 {webPage = nil}})) { if let url = webPage { LauncherBrowser(url:url,onHome:{webPage = nil}) } }.preferredColorScheme(.dark).alert("App öffnen",isPresented:Binding(get:{ !message.isEmpty },set:{ if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) }
+ }.onAppear { if !reduceMotion && playfulEffects { withAnimation(.easeInOut(duration:8).repeatForever(autoreverses:true)) { animateBackground = true } } }.animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:drawer).animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:folder).fullScreenCover(isPresented:Binding(get:{webPage != nil},set:{if !$0 {webPage = nil}})) { if let url = webPage { LauncherBrowser(url:url,onHome:{webPage = nil}) } }.preferredColorScheme(.dark).alert("App öffnen",isPresented:Binding(get:{ !message.isEmpty },set:{ if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) }
  .sheet(isPresented:$control) { NavigationStack { Form {
  Section("Kontrollzentrum") { Slider(value:$brightness,in:0...1).onChange(of:brightness) { value in UIScreen.main.brightness = CGFloat(value) }; Toggle("Uhr-Widget",isOn:$showClock); Toggle("App-Namen ausblenden",isOn:$hideNames); Button("iOS App-Einstellungen öffnen") { if let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) } } }
  }.navigationTitle("Kontrollzentrum").toolbar { Button("Fertig") { control = false } } }.presentationDetents([.medium,.large]) }
  .sheet(isPresented:$settings) { NavigationStack { Form {
- Section("Design") { Picker("Akzentfarbe",selection:$accent) { Text("Cyan").tag(0); Text("Violett").tag(1); Text("Pink").tag(2); Text("Grün").tag(3); Text("Grau").tag(4); Text("Orange").tag(5) }; Toggle("Große Symbole",isOn:$large); Picker("Raster",selection:$columns) { Text("3 Spalten").tag(3); Text("4 Spalten").tag(4); Text("5 Spalten").tag(5) }; Toggle("App-Namen ausblenden",isOn:$hideNames); Toggle("Uhr-Widget",isOn:$showClock); Toggle("Alphabetisch sortieren",isOn:$sortApps) }
+ Section("Design") { Picker("Akzentfarbe",selection:$accent) { Text("Cyan").tag(0); Text("Violett").tag(1); Text("Pink").tag(2); Text("Grün").tag(3); Text("Grau").tag(4); Text("Orange").tag(5) }; Toggle("Große Symbole",isOn:$large); Toggle("Spielerische Effekte",isOn:$playfulEffects); Picker("Raster",selection:$columns) { Text("3 Spalten").tag(3); Text("4 Spalten").tag(4); Text("5 Spalten").tag(5) }; Toggle("App-Namen ausblenden",isOn:$hideNames); Toggle("Uhr-Widget",isOn:$showClock); Toggle("Alphabetisch sortieren",isOn:$sortApps) }
  Section("Ausgeblendete Apps") { ForEach(hiddenNames,id:\.self) { name in Button("Einblenden: " + name) { hiddenApps = hiddenNames.filter { $0 != name }.joined(separator:";") } } }
  Section("App hinzufügen") { TextField("App-Name",text:$newName); TextField("URL oder App-Link",text:$newURL).textInputAutocapitalization(.never).autocorrectionDisabled(); Button("Speichern") { if !newName.isEmpty, let u = URL(string:newURL), u.scheme != nil, !all.contains(where:{$0.name == newName}) { var list = (try? JSONDecoder().decode([Entry].self,from:customData)) ?? []; list.append(Entry(name:newName,icon:"app.fill",url:newURL,group:"Eigene",color:1)); customData = (try? JSONEncoder().encode(list)) ?? Data(); newName = ""; newURL = "" } } }
  Section { Text("iOS erlaubt keine automatische Liste installierter Apps. Symbole ohne unterstützten Link sind Platzhalter.") }
@@ -116,7 +134,7 @@ struct Home: View {
  Image(systemName:app.icon).symbolRenderingMode(.monochrome).font(.system(size:28,weight:.medium)).foregroundStyle(app.name == "Notizen" || app.name == "Kalender" ? Color.black.opacity(0.8) : Color.white)
  }.frame(width:58,height:58).overlay(RoundedRectangle(cornerRadius:15).strokeBorder(.white.opacity(0.16),lineWidth:0.5)).shadow(color:.black.opacity(0.22),radius:3,y:2)
  if label && !hideNames { Text(app.name).font(.system(size:11)).lineLimit(1); if app.url.isEmpty { Text("iOS").font(.system(size:8)).foregroundStyle(.secondary) } }
- }.frame(maxWidth:.infinity) }.buttonStyle(.plain).contextMenu { Button(favoriteNames.contains(app.name) ? "Favorit entfernen" : "Zu Favoriten") { toggleFavorite(app) }; Button("Dock umschalten") { toggleDock(app) }; Button("Ausblenden") { hiddenApps = (hiddenNames + [app.name]).joined(separator:";") } }
+ }.frame(maxWidth:.infinity) }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion)).contextMenu { Button(favoriteNames.contains(app.name) ? "Favorit entfernen" : "Zu Favoriten") { toggleFavorite(app) }; Button("Dock umschalten") { toggleDock(app) }; Button("Ausblenden") { hiddenApps = (hiddenNames + [app.name]).joined(separator:";") } }
  }
  func iconColors(_ app:Entry) -> [Color] {
  switch app.name {
@@ -148,4 +166,14 @@ struct EmbeddedWeb: UIViewRepresentable {
  let url: URL
  func makeUIView(context:Context) -> WKWebView { let view = WKWebView(); view.allowsBackForwardNavigationGestures = true; view.load(URLRequest(url:url)); return view }
  func updateUIView(_ uiView:WKWebView,context:Context) {}
+}
+
+struct SpringTileStyle: ButtonStyle {
+ let enabled: Bool
+ func makeBody(configuration: Configuration) -> some View {
+ configuration.label.scaleEffect(configuration.isPressed && enabled ? 0.88 : 1)
+ .rotationEffect(.degrees(configuration.isPressed && enabled ? -3 : 0))
+ .opacity(configuration.isPressed ? 0.85 : 1)
+ .animation(enabled ? .spring(response:0.32,dampingFraction:0.48) : nil,value:configuration.isPressed)
+ }
 }
