@@ -95,7 +95,7 @@ struct Home: View {
  ForEach(Array(apps.prefix(3))) { app in
  Button { launch(app) } label: {
  VStack(alignment:.leading,spacing:10) {
- HStack { Image(systemName:app.icon).font(.system(size:28,weight:.medium)); Spacer(); Image(systemName:"arrow.up.right").font(.caption.bold()) }
+ HStack { Image(systemName:app.icon).font(.system(size:iconSize * 0.48,weight:.medium)); Spacer(); Image(systemName:"arrow.up.right").font(.caption.bold()) }
  Spacer(minLength:0)
  Text(app.name).font(.headline)
  Text("Direkt starten").font(.caption2).opacity(0.8)
@@ -112,7 +112,7 @@ struct Home: View {
  ForEach(filtered) { app in tile(app) }
  }.padding(.vertical,8)
  }
- HStack { ForEach(dockApps) { app in tile(app, label:false) } }.padding(12).frame(maxWidth:.infinity).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(LinearGradient(colors:[.white.opacity(0.65),.clear,tint.opacity(0.7)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.2))
+ HStack(spacing: max(8,min(28,geo.size.width * 0.035))) { ForEach(dockApps) { app in tile(app, label:false, iconSize:max(36,min(76,(geo.size.width - 80) / CGFloat(max(4,dockApps.count)) * 0.68))) } }.padding(.horizontal,max(12,min(32,geo.size.width * 0.035))).padding(.vertical,max(8,min(16,geo.size.height * 0.018))).frame(maxWidth:min(geo.size.width * 0.94,620)).frame(maxWidth:.infinity).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(LinearGradient(colors:[.white.opacity(0.65),.clear,tint.opacity(0.7)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.2))
  }.padding(.horizontal,geo.size.width > 650 ? 42 : 16).padding(.vertical,geo.size.width > 650 ? 24 : 8)
  .simultaneousGesture(DragGesture(minimumDistance:45).onEnded { v in if abs(v.translation.width) > abs(v.translation.height) { return }; if v.startLocation.y > geo.size.height * 0.75 && v.translation.height < -65 { drawer = true; folder = "" }; if v.startLocation.y < 85 && v.translation.height > 65 { control = true } })
  }.foregroundStyle(.white)
@@ -127,12 +127,12 @@ struct Home: View {
  Section { Text("iOS erlaubt keine automatische Liste installierter Apps. Symbole ohne unterstützten Link sind Platzhalter.") }
  }.navigationTitle("Launcher").toolbar { Button("Fertig") { settings = false } } } }
  }
- func tile(_ app:Entry,label:Bool = true) -> some View {
+ func tile(_ app:Entry,label:Bool = true,iconSize:CGFloat = 58) -> some View {
  Button { launch(app) } label: { VStack(spacing:5) {
  ZStack {
  RoundedRectangle(cornerRadius:15).fill(LinearGradient(colors:iconColors(app),startPoint:.topLeading,endPoint:.bottomTrailing))
  Image(systemName:app.icon).symbolRenderingMode(.monochrome).font(.system(size:28,weight:.medium)).foregroundStyle(app.name == "Notizen" || app.name == "Kalender" ? Color.black.opacity(0.8) : Color.white)
- }.frame(width:58,height:58).overlay(RoundedRectangle(cornerRadius:15).strokeBorder(.white.opacity(0.16),lineWidth:0.5)).shadow(color:.black.opacity(0.22),radius:3,y:2)
+ }.frame(width:iconSize,height:iconSize).overlay(RoundedRectangle(cornerRadius:15).strokeBorder(.white.opacity(0.16),lineWidth:0.5)).shadow(color:.black.opacity(0.22),radius:3,y:2)
  if label && !hideNames { Text(app.name).font(.system(size:11)).lineLimit(1); if app.url.isEmpty { Text("iOS").font(.system(size:8)).foregroundStyle(.secondary) } }
  }.frame(maxWidth:.infinity) }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion)).contextMenu { Button(favoriteNames.contains(app.name) ? "Favorit entfernen" : "Zu Favoriten") { toggleFavorite(app) }; Button("Dock umschalten") { toggleDock(app) }; Button("Ausblenden") { hiddenApps = (hiddenNames + [app.name]).joined(separator:";") } }
  }
