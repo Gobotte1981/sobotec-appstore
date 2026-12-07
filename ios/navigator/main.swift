@@ -172,16 +172,38 @@ class DriveController: UIViewController, CLLocationManagerDelegate, MKMapViewDel
         info.layer.cornerRadius = 12
         info.clipsToBounds = true
         info.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(card); view.addSubview(bar); view.addSubview(info)
+        // Native translucent glass, with dark tint for readable driving instructions.
+        func glass(_ content: UIView, radius: CGFloat) -> UIVisualEffectView {
+            let panel = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterialDark))
+            panel.translatesAutoresizingMaskIntoConstraints = false
+            panel.layer.cornerRadius = radius
+            panel.layer.cornerCurve = .continuous
+            panel.layer.masksToBounds = true
+            panel.layer.borderWidth = 0.75
+            panel.layer.borderColor = UIColor.white.withAlphaComponent(0.28).cgColor
+            content.backgroundColor = .clear
+            panel.contentView.addSubview(content)
+            NSLayoutConstraint.activate([
+                content.topAnchor.constraint(equalTo:panel.contentView.topAnchor),
+                content.bottomAnchor.constraint(equalTo:panel.contentView.bottomAnchor),
+                content.leadingAnchor.constraint(equalTo:panel.contentView.leadingAnchor),
+                content.trailingAnchor.constraint(equalTo:panel.contentView.trailingAnchor)
+            ])
+            view.addSubview(panel)
+            return panel
+        }
+        let cardGlass = glass(card, radius: 22)
+        let barGlass = glass(bar, radius: 22)
+        let infoGlass = glass(info, radius: 16)
         let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             map.topAnchor.constraint(equalTo:view.topAnchor), map.bottomAnchor.constraint(equalTo:view.bottomAnchor), map.leadingAnchor.constraint(equalTo:view.leadingAnchor), map.trailingAnchor.constraint(equalTo:view.trailingAnchor),
-            card.topAnchor.constraint(equalTo:safe.topAnchor,constant:8), card.centerXAnchor.constraint(equalTo:safe.centerXAnchor), card.leadingAnchor.constraint(greaterThanOrEqualTo:safe.leadingAnchor,constant:12), card.trailingAnchor.constraint(lessThanOrEqualTo:safe.trailingAnchor,constant:-12), card.widthAnchor.constraint(lessThanOrEqualToConstant:440), card.heightAnchor.constraint(equalToConstant:68),
+            cardGlass.topAnchor.constraint(equalTo:safe.topAnchor,constant:8), cardGlass.centerXAnchor.constraint(equalTo:safe.centerXAnchor), cardGlass.leadingAnchor.constraint(greaterThanOrEqualTo:safe.leadingAnchor,constant:12), cardGlass.trailingAnchor.constraint(lessThanOrEqualTo:safe.trailingAnchor,constant:-12), cardGlass.widthAnchor.constraint(lessThanOrEqualToConstant:440), cardGlass.heightAnchor.constraint(equalToConstant:68),
             turnIcon.widthAnchor.constraint(equalToConstant:32), turnIcon.heightAnchor.constraint(equalToConstant:32),
-            bar.bottomAnchor.constraint(equalTo:safe.bottomAnchor,constant:-28), bar.centerXAnchor.constraint(equalTo:safe.centerXAnchor), bar.leadingAnchor.constraint(greaterThanOrEqualTo:safe.leadingAnchor,constant:12), bar.trailingAnchor.constraint(lessThanOrEqualTo:safe.trailingAnchor,constant:-12), bar.widthAnchor.constraint(equalTo:card.widthAnchor), bar.heightAnchor.constraint(equalToConstant:44),
-            info.bottomAnchor.constraint(equalTo:bar.topAnchor,constant:-6), info.centerXAnchor.constraint(equalTo:bar.centerXAnchor), info.widthAnchor.constraint(equalTo:bar.widthAnchor), info.heightAnchor.constraint(equalToConstant:32)
+            barGlass.bottomAnchor.constraint(equalTo:safe.bottomAnchor,constant:-28), barGlass.centerXAnchor.constraint(equalTo:safe.centerXAnchor), barGlass.leadingAnchor.constraint(greaterThanOrEqualTo:safe.leadingAnchor,constant:12), barGlass.trailingAnchor.constraint(lessThanOrEqualTo:safe.trailingAnchor,constant:-12), barGlass.widthAnchor.constraint(equalTo:cardGlass.widthAnchor), barGlass.heightAnchor.constraint(equalToConstant:44),
+            infoGlass.bottomAnchor.constraint(equalTo:barGlass.topAnchor,constant:-6), infoGlass.centerXAnchor.constraint(equalTo:barGlass.centerXAnchor), infoGlass.widthAnchor.constraint(equalTo:barGlass.widthAnchor), infoGlass.heightAnchor.constraint(equalToConstant:32)
         ])
-        let preferredWidth = card.widthAnchor.constraint(equalTo:safe.widthAnchor,constant:-24)
+        let preferredWidth = cardGlass.widthAnchor.constraint(equalTo:safe.widthAnchor,constant:-24)
         preferredWidth.priority = .defaultHigh
         preferredWidth.isActive = true
         map.layoutMargins = UIEdgeInsets(top:80,left:12,bottom:112,right:12)
