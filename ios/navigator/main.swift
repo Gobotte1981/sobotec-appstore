@@ -26,12 +26,13 @@ class StoreController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
             guard let r = value as? [String: Double], let x = r["x"], let y = r["y"], let w = r["w"], let h = r["h"], w > 0, h > 0 else { d.view.isHidden = true; return }
             let frame = self.view.bounds
             if !frame.isNull && d.view.frame != frame { d.view.frame = frame }
-            d.view.isHidden = false
+            d.view.isHidden = false; self.web.isHidden = true
         }
     }
     func removeDrive() {
         layoutTimer?.invalidate(); layoutTimer = nil
         if let d = drive { d.gps.stopUpdatingLocation(); d.willMove(toParent:nil); d.view.removeFromSuperview(); d.removeFromParent() }; drive = nil
+        web.isHidden = false
         web.evaluateJavaScript("window.nativeDriveClosed && window.nativeDriveClosed()", completionHandler:nil)
     }
     lazy var web: WKWebView = {
@@ -42,12 +43,12 @@ class StoreController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKS
     }()
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.name == "nativeDrive", message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "shiny-block-f089.sobotec-allround.workers.dev", let command = message.body as? [String:String] {
-            if command["action"] == "hide" { drive?.view.isHidden = true } else { layoutDrive() }; return
+            if command["action"] == "hide" { drive?.view.isHidden = true; web.isHidden = false } else { layoutDrive() }; return
         }
         if message.name == "nativeDrive", message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "shiny-block-f089.sobotec-allround.workers.dev", let d = message.body as? String, d.count < 500 {
             if let old = drive { old.gps.stopUpdatingLocation(); old.willMove(toParent:nil); old.view.removeFromSuperview(); old.removeFromParent() }; layoutTimer?.invalidate()
-            let vc = DriveController(); vc.destination = d; drive = vc; addChild(vc); vc.view.isHidden = true; view.addSubview(vc.view); vc.didMove(toParent:self); layoutDrive()
-            layoutTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in self?.layoutDrive() }; return
+            let vc = DriveController(); vc.destination = d; drive = vc; addChild(vc); vc.view.frame = view.bounds; vc.view.autoresizingMask = [.flexibleWidth,.flexibleHeight]; vc.view.isHidden = false; web.isHidden = true; view.addSubview(vc.view); vc.didMove(toParent:self); layoutDrive()
+            layoutTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in self?.layoutDrive() }; return
         }
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "sobotec-appstore.sobotec-allround.workers.dev", let raw = message.body as? String, let url = URL(string: raw), url.scheme == "itms-services" else { return }
         UIApplication.shared.open(url, options: [:]) { ok in
@@ -115,6 +116,9 @@ class DriveController: UIViewController, CLLocationManagerDelegate, MKMapViewDel
     var three = true
     var requested = false
     var lastCamera = Date.distantPast
+    var smoothHeading: CLLocationDirection?
+    var smoothDistance: CLLocationDistance?
+    var lastManeuverUpdate = Date.distantPast
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
@@ -184,7 +188,8 @@ class DriveController: UIViewController, CLLocationManagerDelegate, MKMapViewDel
         gps.delegate = self
         gps.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         gps.activityType = .automotiveNavigation
-        gps.distanceFilter = 3
+        gps.distanceFilter = kCLDistanceFilterNone
+        gps.pausesLocationUpdatesAutomatically = false
         gps.requestWhenInUseAuthorization()
         gps.startUpdatingLocation()
     }
@@ -203,17 +208,25 @@ class DriveController: UIViewController, CLLocationManagerDelegate, MKMapViewDel
     }
     @objc func closeDrive() { speech.stopSpeaking(at:.immediate); try? AVAudioSession.sharedInstance().setActive(false, options:.notifyOthersOnDeactivation); gps.stopUpdatingLocation(); (parent as? StoreController)?.removeDrive() }
     func camera(_ l: CLLocation) {
-        let heading = l.course >= 0 ? l.course : map.camera.heading
-        let ahead = three ? 100.0 : 0.0
+        let rawHeading = l.course >= 0 && l.speed > 1.5 ? l.course : (smoothHeading ?? map.camera.heading)
+        let previous = smoothHeading ?? rawHeading
+        let delta = (rawHeading - previous + 540).truncatingRemainder(dividingBy:360) - 180
+        let heading = (previous + delta * 0.45 + 360).truncatingRemainder(dividingBy:360)
+        smoothHeading = heading
+        let targetDistance = max(350, min(1200, 350 + max(0,l.speed)*20))
+        let distance = (smoothDistance ?? targetDistance) * 0.7 + targetDistance * 0.3
+        smoothDistance = distance
+        let ahead = three ? max(80,min(200,80 + max(0,l.speed)*3)) : 0.0
         let radians = heading * .pi / 180
         let center = CLLocationCoordinate2D(latitude:l.coordinate.latitude + cos(radians)*ahead/111320, longitude:l.coordinate.longitude + sin(radians)*ahead/(111320*max(0.2,cos(l.coordinate.latitude * .pi / 180))))
-        let cam = MKMapCamera(lookingAtCenter: center, fromDistance: max(350, min(1200, 350 + max(0,l.speed)*20)), pitch: three ? 65 : 0, heading: heading)
-        map.setCamera(cam, animated: false)
+        let cam = MKMapCamera(lookingAtCenter: center, fromDistance: distance, pitch: three ? 65 : 0, heading: heading)
+        map.setCamera(cam, animated: true)
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let l = locations.last else { return }
-        if follow && !view.isHidden && Date().timeIntervalSince(lastCamera) >= 1 { lastCamera = Date(); camera(l) }
-        if l.horizontalAccuracy > 0 && l.horizontalAccuracy < 40 {
+        guard let l = locations.last, l.horizontalAccuracy >= 0, l.horizontalAccuracy <= 65, abs(l.timestamp.timeIntervalSinceNow) < 10 else { return }
+        if follow && !view.isHidden && Date().timeIntervalSince(lastCamera) >= 0.8 { lastCamera = Date(); camera(l) }
+        if l.horizontalAccuracy > 0 && l.horizontalAccuracy < 40 && Date().timeIntervalSince(lastManeuverUpdate) >= 1 {
+            lastManeuverUpdate = Date()
             updateManeuver(l)
             if let end = routeEnd, let route = activeRoute, !routeBusy {
                 let match = projection(l, route.polyline)
@@ -252,6 +265,10 @@ class DriveController: UIViewController, CLLocationManagerDelegate, MKMapViewDel
         let match = projection(l,route.polyline)
         guard match.0 < 65 else { return }
         progress = max(progress,match.1)
+        let remaining = max(0,route.distance-progress)
+        let seconds = route.expectedTravelTime * remaining / max(1,route.distance)
+        let eta = DateFormatter(); eta.locale = Locale(identifier:"de_DE"); eta.dateFormat = "HH:mm"
+        info.text = String(format:"%.1f km · %.0f Min. · ",remaining/1000,seconds/60) + eta.string(from:Date().addingTimeInterval(seconds))
         while stepIndex < steps.count {
             let p = steps[stepIndex].polyline
             if p.pointCount == 0 { stepIndex += 1; continue }
