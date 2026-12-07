@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/ios-navigator-sync.yml'
+concurrency:
+  group: navigator-ios-build
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -356,3 +359,5 @@ jobs:
           echo "Private R2 upload verified"
 
 # Rebuild Navigator 2.1.7 for current deployment
+
+# Restart requested for Navigator 2.1.9
