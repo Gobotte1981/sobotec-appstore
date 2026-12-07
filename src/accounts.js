@@ -1,5 +1,5 @@
 const enc=new TextEncoder();
-const files=["Sobotec-AppStore.ipa","Woolworth-Navigator.ipa","Sobotec-Fusion.ipa"];
+const files=["Sobotec-AppStore.ipa","Woolworth-Navigator.ipa","Sobotec-Fusion.ipa","Sobotec-Launcher.ipa"];
 const out=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");
 const random=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
