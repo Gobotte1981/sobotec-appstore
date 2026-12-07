@@ -1,0 +1,40 @@
+name: Sobotec LXQt VM Engine
+on:
+  push:
+    branches: [linux-test]
+    paths: ['.github/workflows/lxqt-vm.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - name: Fetch UTM
+        run: git clone --recurse-submodules https://github.com/utmapp/UTM.git upstream
+      - name: Dependencies
+        run: |
+          brew install bison pkg-config gettext glib-utils libgpg-error nasm make meson cmake llvm spirv-llvm-translator libxcb libxrandr ldid dpkg
+          pip3 install --break-system-packages --user six pyparsing pyyaml setuptools distlib mako
+          gem install --user-install xcpretty
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+      - name: Build interpreter sysroot
+        working-directory: upstream
+        env:
+          NCPU: '1'
+        run: ./scripts/build_dependencies.sh -p ios-tci -a arm64
+      - name: Build UTM SE
+        working-directory: upstream
+        run: ./scripts/build_utm.sh -k iphoneos -s iOS-SE -a arm64 -o UTM
+      - name: Package
+        working-directory: upstream
+        run: |
+          ./scripts/package.sh ipa-se UTM.xcarchive .
+          cp "UTM SE.ipa" ../Sobotec-Linux-LXQt-Engine.ipa
+          git rev-parse HEAD > ../upstream-revision.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sobotec-Linux-LXQt-Engine
+          path: |
+            Sobotec-Linux-LXQt-Engine.ipa
+            upstream-revision.txt
