@@ -1,10 +1,11 @@
-name: Sobotec Launcher 1.1.0
+name: Sobotec Launcher 1.2.0
 "on":
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - '.github/workflows/ios-launcher-sync.yml'
+      - 'ios/launcher/**'
 concurrency:
   group: launcher-ios-build
   cancel-in-progress: true
@@ -38,7 +39,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_id }}</string>
-          <key>CFBundleShortVersionString</key><string>1.1.0</string>
+          <key>CFBundleShortVersionString</key><string>1.2.0</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>NSLocationWhenInUseUsageDescription</key><string>Der Standort wird für die Navigation zur Filiale benötigt.</string>
@@ -225,6 +226,6 @@ jobs:
 
 # Restart requested for Navigator 2.1.9
 
-# Rebuild Navigator 1.1.0 on request
+# Rebuild Navigator 1.2.0 on request
 
 # Retry Navigator build requested
