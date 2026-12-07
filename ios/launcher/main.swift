@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import WebKit
 @main struct Launcher: App { var body: some Scene { WindowGroup { Home() } } }
 struct Entry: Identifiable, Codable {
  var id: String { name }
@@ -11,6 +12,9 @@ struct Entry: Identifiable, Codable {
 }
 struct Home: View {
  @State private var search = ""
+ @State private var webPage: URL? = nil
+ @State private var animateBackground = false
+ @Environment(\.accessibilityReduceMotion) private var reduceMotion
  @State private var drawer = false
  @State private var control = false
  @AppStorage("showClock") private var showClock = true
@@ -73,9 +77,9 @@ struct Home: View {
  GeometryReader { geo in
  ZStack {
  LinearGradient(colors:[.black,tint.opacity(0.55),.indigo.opacity(0.65),.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
- Circle().fill(tint.opacity(0.45)).frame(width:300).blur(radius:65).offset(x:130,y:-200)
- Circle().fill(Color.purple.opacity(0.35)).frame(width:260).blur(radius:75).offset(x:-130,y:220)
- VStack(spacing:14) {
+ Circle().fill(tint.opacity(0.45)).frame(width:360).blur(radius:85).offset(x:animateBackground ? 170 : 70,y:animateBackground ? -150 : -240)
+ Circle().fill(Color.purple.opacity(0.35)).frame(width:320).blur(radius:85).offset(x:animateBackground ? -70 : -180,y:animateBackground ? 160 : 280)
+ VStack(spacing:geo.size.width > 650 ? 22 : 14) {
  HStack { Text("SOBOTEC • HYPER GLASS").font(.caption.weight(.semibold)); Spacer(); Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
  if showClock && !drawer && search.isEmpty {
  VStack(alignment:.leading,spacing:4) {
@@ -86,15 +90,15 @@ struct Home: View {
  HStack { Image(systemName:"magnifyingglass"); TextField("Apps suchen",text:$search); Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill") } }.padding(12).background(.ultraThinMaterial,in:Capsule())
  ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Favoriten","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(9).background(folder == g ? tint.opacity(0.5) : Color.white.opacity(0.12),in:Capsule()) } } }
  ScrollView {
- LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:geo.size.width > 650 ? 6 : (large ? 3 : max(3,min(columns,5)))),spacing:20) {
+ LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:geo.size.width > 1000 ? 9 : geo.size.width > 650 ? 7 : (large ? 3 : max(3,min(columns,5)))),spacing:20) {
  ForEach(filtered) { app in tile(app) }
  }.padding(.vertical,8)
  }
  HStack { ForEach(dockApps) { app in tile(app, label:false) } }.padding(12).frame(maxWidth:.infinity).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(LinearGradient(colors:[.white.opacity(0.65),.clear,tint.opacity(0.7)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.2))
- }.padding(.horizontal,16).padding(.vertical,8)
+ }.padding(.horizontal,geo.size.width > 650 ? 42 : 16).padding(.vertical,geo.size.width > 650 ? 24 : 8)
  .simultaneousGesture(DragGesture(minimumDistance:45).onEnded { v in if abs(v.translation.width) > abs(v.translation.height) { return }; if v.startLocation.y > geo.size.height * 0.75 && v.translation.height < -65 { drawer = true; folder = "" }; if v.startLocation.y < 85 && v.translation.height > 65 { control = true } })
  }.foregroundStyle(.white)
- }.preferredColorScheme(.dark).alert("App öffnen",isPresented:Binding(get:{ !message.isEmpty },set:{ if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) }
+ }.onAppear { if !reduceMotion { withAnimation(.easeInOut(duration:8).repeatForever(autoreverses:true)) { animateBackground = true } } }.animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:drawer).animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:folder).fullScreenCover(isPresented:Binding(get:{webPage != nil},set:{if !$0 {webPage = nil}})) { if let url = webPage { LauncherBrowser(url:url,onHome:{webPage = nil}) } }.preferredColorScheme(.dark).alert("App öffnen",isPresented:Binding(get:{ !message.isEmpty },set:{ if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) }
  .sheet(isPresented:$control) { NavigationStack { Form {
  Section("Kontrollzentrum") { Slider(value:$brightness,in:0...1).onChange(of:brightness) { value in UIScreen.main.brightness = CGFloat(value) }; Toggle("Uhr-Widget",isOn:$showClock); Toggle("App-Namen ausblenden",isOn:$hideNames); Button("iOS App-Einstellungen öffnen") { if let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) } } }
  }.navigationTitle("Kontrollzentrum").toolbar { Button("Fertig") { control = false } } }.presentationDetents([.medium,.large]) }
@@ -127,5 +131,21 @@ struct Home: View {
  default: return [palette[app.color],palette[app.color].opacity(0.55)]
  }
  }
- func launch(_ app:Entry) { if app.name == "Einstellungen" { settings = true; return }; guard !app.url.isEmpty, let url = URL(string:app.url) else { message = "Diese System-App kann iOS nicht direkt aus dem Launcher öffnen."; return }; openURL(url) { ok in if !ok { message = "Dieser App-Link wird auf dem Gerät nicht unterstützt." } } }
+ func launch(_ app:Entry) { if app.name == "Einstellungen" { settings = true; return }; guard !app.url.isEmpty, let url = URL(string:app.url) else { message = "Diese System-App kann iOS nicht direkt aus dem Launcher öffnen."; return }; if app.group == "Sobotec" { webPage = url; return }; openURL(url) { ok in if !ok { message = "Dieser App-Link wird auf dem Gerät nicht unterstützt." } } }
+}
+
+struct LauncherBrowser: View {
+ let url: URL
+ let onHome: () -> Void
+ var body: some View {
+ VStack(spacing:0) {
+ HStack { Button(action:onHome) { Label("Launcher",systemImage:"house.fill").font(.headline) }; Spacer(); Text(url.host ?? "").font(.caption).lineLimit(1); Spacer(); Button(action:onHome) { Image(systemName:"xmark.circle.fill").font(.title2) } }.padding(14).background(.ultraThinMaterial)
+ EmbeddedWeb(url:url)
+ }.preferredColorScheme(.dark)
+ }
+}
+struct EmbeddedWeb: UIViewRepresentable {
+ let url: URL
+ func makeUIView(context:Context) -> WKWebView { let view = WKWebView(); view.allowsBackForwardNavigationGestures = true; view.load(URLRequest(url:url)); return view }
+ func updateUIView(_ uiView:WKWebView,context:Context) {}
 }
