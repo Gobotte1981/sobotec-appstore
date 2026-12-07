@@ -1,49 +1,93 @@
 import SwiftUI
 import UIKit
-@main struct Launcher: App {
- var body: some Scene { WindowGroup { Home() } }
-}
-struct Entry: Identifiable {
+@main struct Launcher: App { var body: some Scene { WindowGroup { Home() } } }
+struct Entry: Identifiable, Codable {
  var id: String { name }
  let name: String
  let icon: String
  let url: String
+ let group: String
+ let color: Int
 }
 struct Home: View {
  @State private var search = ""
+ @State private var drawer = false
+ @State private var folder = ""
+ @State private var settings = false
+ @State private var message = ""
+ @State private var newName = ""
+ @State private var newURL = ""
+ @AppStorage("customApps") private var customData = Data()
  @AppStorage("accent") private var accent = 0
  @AppStorage("large") private var large = false
  @AppStorage("favorites") private var favorites = ""
- @State private var settings = false
  @Environment(\.openURL) private var openURL
  let apps = [
- Entry(name:"Handwerker",icon:"hammer.fill",url:"https://sobotec-fusion-test.sobotec-allround.workers.dev"),
- Entry(name:"Navigator",icon:"location.fill",url:"https://shiny-block-f089.sobotec-allround.workers.dev"),
- Entry(name:"AppStore",icon:"bag.fill",url:"https://sobotec-appstore.sobotec-allround.workers.dev"),
- Entry(name:"Karten",icon:"map.fill",url:"https://maps.apple.com/"),
- Entry(name:"Telefon",icon:"phone.fill",url:"tel:"),
- Entry(name:"Mail",icon:"envelope.fill",url:"mailto:")]
- var tint: Color { [Color.cyan,.purple,.red,.green][max(0,min(accent,3))] }
+ Entry(name:"Handwerker",icon:"hammer.fill",url:"https://sobotec-fusion-test.sobotec-allround.workers.dev",group:"Sobotec",color:2),
+ Entry(name:"Navigator",icon:"location.fill",url:"https://shiny-block-f089.sobotec-allround.workers.dev",group:"Sobotec",color:0),
+ Entry(name:"AppStore",icon:"bag.fill",url:"https://sobotec-appstore.sobotec-allround.workers.dev",group:"Sobotec",color:1),
+ Entry(name:"Safari",icon:"safari.fill",url:"https://www.apple.com",group:"Internet",color:0),
+ Entry(name:"Karten",icon:"map.fill",url:"https://maps.apple.com/",group:"Reisen",color:3),
+ Entry(name:"Telefon",icon:"phone.fill",url:"",group:"Kommunikation",color:3),
+ Entry(name:"Nachrichten",icon:"message.fill",url:"sms:",group:"Kommunikation",color:3),
+ Entry(name:"Mail",icon:"envelope.fill",url:"mailto:",group:"Kommunikation",color:0),
+ Entry(name:"FaceTime",icon:"video.fill",url:"",group:"Kommunikation",color:3),
+ Entry(name:"Musik",icon:"music.note",url:"https://music.apple.com/",group:"Medien",color:2),
+ Entry(name:"Podcasts",icon:"mic.fill",url:"https://podcasts.apple.com/",group:"Medien",color:1),
+ Entry(name:"Apple TV",icon:"tv.fill",url:"https://tv.apple.com/",group:"Medien",color:4),
+ Entry(name:"Bücher",icon:"book.fill",url:"https://books.apple.com/",group:"Medien",color:5),
+ Entry(name:"Fotos",icon:"photo.on.rectangle",url:"",group:"Medien",color:5),
+ Entry(name:"Kamera",icon:"camera.fill",url:"",group:"Medien",color:4),
+ Entry(name:"Kalender",icon:"calendar",url:"",group:"System",color:2),
+ Entry(name:"Uhr",icon:"clock.fill",url:"",group:"System",color:4),
+ Entry(name:"Notizen",icon:"note.text",url:"",group:"System",color:5),
+ Entry(name:"Erinnerungen",icon:"checklist",url:"",group:"System",color:0),
+ Entry(name:"Dateien",icon:"folder.fill",url:"",group:"System",color:0),
+ Entry(name:"Rechner",icon:"plus.forwardslash.minus",url:"",group:"System",color:5),
+ Entry(name:"Wetter",icon:"cloud.sun.fill",url:"https://weather.apple.com/",group:"System",color:0),
+ Entry(name:"Health",icon:"heart.fill",url:"",group:"System",color:2),
+ Entry(name:"Wallet",icon:"wallet.pass.fill",url:"",group:"System",color:4),
+ Entry(name:"Einstellungen",icon:"gearshape.fill",url:"",group:"System",color:4),
+ Entry(name:"Apple App Store",icon:"a.circle.fill",url:"https://apps.apple.com/",group:"Internet",color:0)]
+ var all: [Entry] { apps + ((try? JSONDecoder().decode([Entry].self,from:customData)) ?? []) }
+ let palette: [Color] = [.cyan,.purple,.pink,.green,.gray,.orange]
+ var tint: Color { palette[max(0,min(accent,5))] }
+ var filtered: [Entry] { all.filter { (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) && (folder.isEmpty || $0.group == folder) } }
  var body: some View {
+ GeometryReader { geo in
  ZStack {
- LinearGradient(colors:[.black,tint.opacity(0.35),.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
- VStack(spacing:20) {
- HStack { Text("SOBOTEC").font(.title2.bold()); Spacer(); Button { settings = true } label: { Image(systemName:"gearshape.fill").font(.title2) } }
- VStack(alignment:.leading) {
- Text(Date(),style:.time).font(.system(size:64,weight:.light,design:.rounded))
+ LinearGradient(colors:[.black,tint.opacity(0.55),.indigo.opacity(0.65),.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
+ Circle().fill(tint.opacity(0.3)).frame(width:300).blur(radius:55).offset(x:130,y:-200)
+ VStack(spacing:14) {
+ HStack { Text("SOBOTEC • MIUI GLASS").font(.caption.weight(.semibold)); Spacer(); Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
+ if !drawer && search.isEmpty {
+ VStack(alignment:.leading,spacing:4) {
+ TimelineView(.periodic(from:Date(),by:30)) { context in Text(context.date,style:.time).font(.system(size:65,weight:.light,design:.rounded)) }
  Text(Date(),style:.date).font(.headline)
- }.frame(maxWidth:.infinity,alignment:.leading).padding().background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:28))
- TextField("Apps suchen",text:$search).padding().background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
+ }.frame(maxWidth:.infinity,alignment:.leading).padding(18).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).stroke(.white.opacity(0.25)))
+ }
+ HStack { Image(systemName:"magnifyingglass"); TextField("Apps suchen",text:$search); Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill") } }.padding(12).background(.ultraThinMaterial,in:Capsule())
+ ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(9).background(folder == g ? tint.opacity(0.5) : Color.white.opacity(0.12),in:Capsule()) } } }
  ScrollView {
- LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:large ? 2 : 3),spacing:24) {
- ForEach(apps.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }.sorted { (favorites.contains($0.name) ? 0 : 1) < (favorites.contains($1.name) ? 0 : 1) }) { app in
- Button { launch(app) } label: { VStack { Image(systemName:app.icon).font(.system(size:large ? 40 : 30)).frame(width:large ? 88 : 66,height:large ? 88 : 66).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:22)).overlay(RoundedRectangle(cornerRadius:22).stroke(tint.opacity(0.7))); Text(app.name).font(.caption) } }.contextMenu { Button("Favorit umschalten") { if favorites.contains(app.name) { favorites = favorites.replacingOccurrences(of:app.name+";",with:"") } else { favorites += app.name+";" } } }
+ LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:geo.size.width > 650 ? 6 : (large ? 3 : 4)),spacing:20) {
+ ForEach(filtered) { app in tile(app) }
+ }.padding(.vertical,8)
  }
+ HStack { ForEach([apps[5],apps[6],apps[3],apps[7]]) { app in tile(app, label:false) } }.padding(12).frame(maxWidth:.infinity).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).stroke(.white.opacity(0.3)))
+ }.padding(.horizontal,16).padding(.vertical,8)
+ }.foregroundStyle(.white)
+ }.preferredColorScheme(.dark).alert("App öffnen",isPresented:Binding(get:{ !message.isEmpty },set:{ if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) }
+ .sheet(isPresented:$settings) { NavigationStack { Form {
+ Section("Design") { Picker("Akzentfarbe",selection:$accent) { Text("Cyan").tag(0); Text("Violett").tag(1); Text("Pink").tag(2); Text("Grün").tag(3); Text("Grau").tag(4); Text("Orange").tag(5) }; Toggle("Große Symbole",isOn:$large) }
+ Section("App hinzufügen") { TextField("App-Name",text:$newName); TextField("URL oder App-Link",text:$newURL).textInputAutocapitalization(.never).autocorrectionDisabled(); Button("Speichern") { if !newName.isEmpty, let u = URL(string:newURL), u.scheme != nil, !all.contains(where:{$0.name == newName}) { var list = (try? JSONDecoder().decode([Entry].self,from:customData)) ?? []; list.append(Entry(name:newName,icon:"app.fill",url:newURL,group:"Eigene",color:1)); customData = (try? JSONEncoder().encode(list)) ?? Data(); newName = ""; newURL = "" } } }
+ Section { Text("iOS erlaubt keine automatische Liste installierter Apps. Symbole ohne unterstützten Link sind Platzhalter.") }
+ }.navigationTitle("Launcher").toolbar { Button("Fertig") { settings = false } } } }
  }
+ func tile(_ app:Entry,label:Bool = true) -> some View {
+ Button { launch(app) } label: { VStack(spacing:5) {
+ Image(systemName:app.icon).font(.system(size:27,weight:.medium)).frame(width:55,height:55).background(LinearGradient(colors:[palette[app.color].opacity(0.9),palette[app.color].opacity(0.25)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:17)).overlay(RoundedRectangle(cornerRadius:17).stroke(.white.opacity(0.45))).shadow(color:.black.opacity(0.35),radius:5,y:4)
+ if label { Text(app.name).font(.system(size:11)).lineLimit(1); if app.url.isEmpty { Text("iOS").font(.system(size:8)).foregroundStyle(.secondary) } }
+ }.frame(maxWidth:.infinity) }.buttonStyle(.plain)
  }
- HStack { ForEach(Array(apps.prefix(3))) { app in Button { launch(app) } label: { Image(systemName:app.icon).font(.title2).frame(maxWidth:.infinity) } } }.padding(24).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30))
- }.padding(24)
- }.foregroundStyle(.white).preferredColorScheme(.dark).sheet(isPresented:$settings) { NavigationStack { Form { Picker("Akzentfarbe",selection:$accent) { Text("Cyan").tag(0); Text("Violett").tag(1); Text("Rot").tag(2); Text("Grün").tag(3) }; Toggle("Große Symbole",isOn:$large) }.navigationTitle("Launcher").toolbar { Button("Fertig") { settings = false } } } }
- }
- func launch(_ app:Entry) { if let url = URL(string:app.url) { openURL(url) } }
+ func launch(_ app:Entry) { if app.name == "Einstellungen" { settings = true; return }; guard !app.url.isEmpty, let url = URL(string:app.url) else { message = "Diese System-App kann iOS nicht direkt aus dem Launcher öffnen."; return }; openURL(url) { ok in if !ok { message = "Dieser App-Link wird auf dem Gerät nicht unterstützt." } } }
 }
