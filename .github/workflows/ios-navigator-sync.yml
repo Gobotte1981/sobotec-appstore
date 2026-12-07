@@ -1,4 +1,4 @@
-name: Navigator 2.1.11 Smooth MapKit
+name: Navigator 2.1.12 Maneuver Assistant
 on:
   workflow_dispatch:
   push:
@@ -123,6 +123,9 @@ jobs:
               let map = MKMapView()
               let gps = CLLocationManager()
               let info = UILabel()
+              let maneuver = UILabel()
+              var steps: [MKRoute.Step] = []
+              var stepIndex = 0
               var follow = true
               var three = true
               var requested = false
@@ -149,6 +152,13 @@ jobs:
                   info.text = "GPS wird gesucht"
                   stack.addArrangedSubview(bar)
                   stack.addArrangedSubview(info)
+                  maneuver.textColor = .white
+                  maneuver.backgroundColor = .systemBlue
+                  maneuver.font = .systemFont(ofSize: 19, weight: .semibold)
+                  maneuver.numberOfLines = 0
+                  maneuver.textAlignment = .center
+                  maneuver.text = "Abbiegeassistent · Route wird gesucht"
+                  stack.addArrangedSubview(maneuver)
                   stack.addArrangedSubview(map)
                   view.addSubview(stack)
                   NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor), stack.leadingAnchor.constraint(equalTo: view.leadingAnchor), stack.trailingAnchor.constraint(equalTo: view.trailingAnchor), bar.heightAnchor.constraint(equalToConstant: 48)])
@@ -170,6 +180,7 @@ jobs:
               func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
                   guard let l = locations.last else { return }
                   if follow && !view.isHidden && Date().timeIntervalSince(lastCamera) >= 1 { lastCamera = Date(); camera(l) }
+                  updateManeuver(l)
                   guard !requested else { return }; requested = true
                   let parts = destination.split(separator: ",").compactMap { Double($0) }
                   if parts.count == 2, CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1])) { route(l, CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1])) }
@@ -177,6 +188,20 @@ jobs:
                       guard let self = self else { return }
                       if let c = marks?.first?.location?.coordinate { self.route(l,c) } else { self.info.text = "Ziel nicht gefunden" }
                   } }
+              }
+              func updateManeuver(_ l: CLLocation) {
+                  guard stepIndex < steps.count else { return }
+                  while stepIndex + 1 < steps.count {
+                      let p = steps[stepIndex].polyline
+                      guard p.pointCount > 0 else { break }
+                      let c = p.points()[p.pointCount - 1].coordinate
+                      if l.distance(from: CLLocation(latitude:c.latitude,longitude:c.longitude)) < 30 { stepIndex += 1 } else { break }
+                  }
+                  let step = steps[stepIndex]
+                  let p = step.polyline
+                  guard p.pointCount > 0 else { return }
+                  let instruction = step.instructions
+                  maneuver.text = instruction + "\\nFahrspurdaten nicht verfügbar"
               }
               func route(_ l: CLLocation, _ c: CLLocationCoordinate2D) {
                   let r = MKDirections.Request()
@@ -187,6 +212,7 @@ jobs:
                       guard let self = self else { return }
                       guard let route = response?.routes.first else { self.info.text = "Route nicht verfügbar"; return }
                       self.map.addOverlay(route.polyline)
+                      self.steps = route.steps.filter { !$0.instructions.isEmpty }; self.stepIndex = 0; self.updateManeuver(l)
                       self.info.text = String(format: "%.1f km · %.0f Min.", route.distance/1000, route.expectedTravelTime/60)
                   }
               }
@@ -207,7 +233,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_id }}</string>
-          <key>CFBundleShortVersionString</key><string>2.1.11</string>
+          <key>CFBundleShortVersionString</key><string>2.1.12</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>NSLocationWhenInUseUsageDescription</key><string>Der Standort wird für die Navigation zur Filiale benötigt.</string>
