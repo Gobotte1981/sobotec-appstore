@@ -1,4 +1,4 @@
-name: Navigator 2.1.12 Maneuver Assistant
+name: Navigator 2.1.13 German Voice Navigation
 on:
   workflow_dispatch:
   push:
@@ -29,6 +29,7 @@ jobs:
           import WebKit
           import MapKit
           import CoreLocation
+          import AVFoundation
           @main
           class AppDelegate: UIResponder, UIApplicationDelegate {
               var window: UIWindow?
@@ -124,6 +125,13 @@ jobs:
               let gps = CLLocationManager()
               let info = UILabel()
               let maneuver = UILabel()
+              let speech = AVSpeechSynthesizer()
+              var muted = false
+              var spoken = Set<String>()
+              var routeEnd: CLLocationCoordinate2D?
+              var lastRoute = Date.distantPast
+              var routeBusy = false
+              var activeRoute: MKRoute?
               var steps: [MKRoute.Step] = []
               var stepIndex = 0
               var follow = true
@@ -136,12 +144,15 @@ jobs:
                   map.delegate = self
                   map.showsUserLocation = true
                   map.isPitchEnabled = true
+                  map.showsCompass = true
+                  map.showsTraffic = true
+                  map.showsBuildings = true
                   let stack = UIStackView()
                   stack.axis = .vertical
                   stack.translatesAutoresizingMaskIntoConstraints = false
                   let bar = UIStackView()
                   bar.distribution = .fillEqually
-                  for (title, action) in [("Live AN", #selector(toggleFollow(_:))), ("3D AN", #selector(toggleThree(_:))), ("Beenden", #selector(closeDrive))] {
+                  for (title, action) in [("Live AN", #selector(toggleFollow(_:))), ("3D AN", #selector(toggleThree(_:))), ("Ton AN", #selector(toggleSound(_:))), ("Beenden", #selector(closeDrive))] {
                       let b = UIButton(type: .system)
                       b.setTitle(title, for: .normal)
                       b.addTarget(self, action: action, for: .touchUpInside)
@@ -153,7 +164,9 @@ jobs:
                   stack.addArrangedSubview(bar)
                   stack.addArrangedSubview(info)
                   maneuver.textColor = .white
-                  maneuver.backgroundColor = .systemBlue
+                  maneuver.backgroundColor = UIColor(red:0.08,green:0.38,blue:0.25,alpha:1)
+                  maneuver.layer.cornerRadius = 12
+                  maneuver.clipsToBounds = true
                   maneuver.font = .systemFont(ofSize: 19, weight: .semibold)
                   maneuver.numberOfLines = 0
                   maneuver.textAlignment = .center
@@ -171,7 +184,17 @@ jobs:
               }
               @objc func toggleFollow(_ b: UIButton) { follow.toggle(); b.setTitle(follow ? "Live AN" : "Live AUS", for: .normal) }
               @objc func toggleThree(_ b: UIButton) { three.toggle(); b.setTitle(three ? "3D AN" : "3D AUS", for: .normal); if let l = gps.location { camera(l) } }
-              @objc func closeDrive() { gps.stopUpdatingLocation(); (parent as? StoreController)?.removeDrive() }
+              @objc func toggleSound(_ b: UIButton) { muted.toggle(); b.setTitle(muted ? "Ton AUS" : "Ton AN", for:.normal); if muted { speech.stopSpeaking(at:.immediate) } }
+              func say(_ text: String) {
+                  guard !muted, !text.isEmpty else { return }
+                  try? AVAudioSession.sharedInstance().setCategory(.playback, mode:.voicePrompt, options:[.duckOthers,.interruptSpokenAudioAndMixWithOthers])
+                  try? AVAudioSession.sharedInstance().setActive(true)
+                  let u = AVSpeechUtterance(string:text)
+                  u.voice = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "de-DE" && $0.gender == .female }.sorted { $0.quality.rawValue > $1.quality.rawValue }.first ?? AVSpeechSynthesisVoice(language:"de-DE")
+                  u.rate = AVSpeechUtteranceDefaultSpeechRate
+                  speech.speak(u)
+              }
+              @objc func closeDrive() { speech.stopSpeaking(at:.immediate); try? AVAudioSession.sharedInstance().setActive(false, options:.notifyOthersOnDeactivation); gps.stopUpdatingLocation(); (parent as? StoreController)?.removeDrive() }
               func camera(_ l: CLLocation) {
                   let heading = l.course >= 0 ? l.course : map.camera.heading
                   let cam = MKMapCamera(lookingAtCenter: l.coordinate, fromDistance: max(350, min(1200, 350 + max(0,l.speed)*20)), pitch: three ? 55 : 0, heading: heading)
@@ -181,6 +204,9 @@ jobs:
                   guard let l = locations.last else { return }
                   if follow && !view.isHidden && Date().timeIntervalSince(lastCamera) >= 1 { lastCamera = Date(); camera(l) }
                   updateManeuver(l)
+                  if let end = routeEnd, !routeBusy, Date().timeIntervalSince(lastRoute) > 30, l.horizontalAccuracy > 0, l.horizontalAccuracy < 40 {
+                      route(l,end)
+                  }
                   guard !requested else { return }; requested = true
                   let parts = destination.split(separator: ",").compactMap { Double($0) }
                   if parts.count == 2, CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1])) { route(l, CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1])) }
@@ -201,19 +227,31 @@ jobs:
                   let p = step.polyline
                   guard p.pointCount > 0 else { return }
                   let instruction = step.instructions
-                  maneuver.text = instruction + "\\nFahrspurdaten nicht verfügbar"
+                  let c = p.points()[0].coordinate
+                  let meters = l.distance(from: CLLocation(latitude:c.latitude,longitude:c.longitude))
+                  maneuver.text = (meters >= 1000 ? String(format:"%.1f km",meters/1000) : String(format:"%.0f m",meters)) + " · " + instruction
+                  let band = meters < 65 ? 0 : meters < 300 ? 1 : meters < 900 ? 2 : 3
+                  let key = instruction + String(Int(c.latitude * 10000)) + String(Int(c.longitude * 10000)) + String(band)
+                  if band < 3 && !spoken.contains(key) {
+                      spoken.insert(key)
+                      say(band == 0 ? instruction : "In etwa " + String(Int(meters / 50) * 50) + " Metern. " + instruction)
+                  }
               }
               func route(_ l: CLLocation, _ c: CLLocationCoordinate2D) {
+                  routeEnd = c; lastRoute = Date(); routeBusy = true
                   let r = MKDirections.Request()
                   r.source = MKMapItem(placemark: MKPlacemark(coordinate: l.coordinate))
                   r.destination = MKMapItem(placemark: MKPlacemark(coordinate: c))
                   r.transportType = .automobile
                   MKDirections(request: r).calculate { [weak self] response, error in
                       guard let self = self else { return }
+                      self.routeBusy = false
                       guard let route = response?.routes.first else { self.info.text = "Route nicht verfügbar"; return }
+                      self.map.removeOverlays(self.map.overlays); self.activeRoute = route
                       self.map.addOverlay(route.polyline)
                       self.steps = route.steps.filter { !$0.instructions.isEmpty }; self.stepIndex = 0; self.updateManeuver(l)
-                      self.info.text = String(format: "%.1f km · %.0f Min.", route.distance/1000, route.expectedTravelTime/60)
+                      let eta = DateFormatter(); eta.locale = Locale(identifier:"de_DE"); eta.dateFormat = "HH:mm"
+                      self.info.text = String(format: "%.1f km · %.0f Min. · Ankunft ", route.distance/1000, route.expectedTravelTime/60) + eta.string(from:Date().addingTimeInterval(route.expectedTravelTime))
                   }
               }
               func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
@@ -233,7 +271,7 @@ jobs:
           <key>CFBundleDisplayName</key><string>${{ matrix.app }}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleVersion</key><string>${{ github.run_id }}</string>
-          <key>CFBundleShortVersionString</key><string>2.1.12</string>
+          <key>CFBundleShortVersionString</key><string>2.1.13</string>
           <key>MinimumOSVersion</key><string>16.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
           <key>NSLocationWhenInUseUsageDescription</key><string>Der Standort wird für die Navigation zur Filiale benötigt.</string>
