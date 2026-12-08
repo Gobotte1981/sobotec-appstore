@@ -97,14 +97,18 @@ struct Home: View {
  var body: some View {
  GeometryReader { geo in
  ZStack {
- LinearGradient(colors:[Color(red:0.08,green:0.10,blue:0.14),Color(red:0.15,green:0.19,blue:0.25)],startPoint:.top,endPoint:.bottom).ignoresSafeArea()
+ ZStack {
+ Color(red:0.035,green:0.047,blue:0.078)
+ RadialGradient(colors:[Color(red:0.137,green:0.239,blue:0.4),.clear],center:.topLeading,startRadius:0,endRadius:geo.size.width * 0.85)
+ RadialGradient(colors:[Color(red:0.208,green:0.141,blue:0.302),.clear],center:.trailing,startRadius:0,endRadius:geo.size.width * 0.65)
+ }.ignoresSafeArea()
  VStack(spacing:geo.size.width > 650 ? 22 : 14) {
- HStack { Text("Sobotec").font(.caption.weight(.semibold)); Spacer(); Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
+ HStack { VStack(alignment:.leading,spacing:4) { Text("SOBOTEC ALLROUND · FUTURE EDITION").font(.system(size:10,weight:.semibold)).tracking(1).foregroundStyle(Color(red:0.72,green:0.77,blue:0.85)); Text("Launcher.").font(.system(size:geo.size.width > 650 ? 56 : 38,weight:.bold)).tracking(-2) }; Spacer(); Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
  if showClock && !drawer && search.isEmpty {
  VStack(alignment:.leading,spacing:4) {
  TimelineView(.periodic(from:Date(),by:30)) { context in Text(context.date,style:.time).font(.system(size:65,weight:.light,design:.rounded)) }
  Text(Date(),style:.date).font(.headline)
- }.frame(maxWidth:.infinity,alignment:.leading).padding(18).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(.white.opacity(0.15),lineWidth:0.5))
+ }.frame(maxWidth:.infinity,alignment:.leading).padding(18).modifier(StoreGlass(radius:30))
  }
  if !drawer && search.isEmpty && folder.isEmpty {
  ScrollView(.horizontal,showsIndicators:false) {
@@ -116,20 +120,20 @@ struct Home: View {
  Spacer(minLength:0)
  Text(app.name).font(.headline)
  
- }.padding(15).frame(width:geo.size.width > 650 ? 210 : 146,height:110).background(LinearGradient(colors:[Color.white.opacity(0.12),Color.white.opacity(0.05)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:25)).overlay(RoundedRectangle(cornerRadius:25).strokeBorder(.white.opacity(0.35),lineWidth:1))
+ }.padding(15).frame(width:geo.size.width > 650 ? 210 : 146,height:110).modifier(StoreGlass(radius:25))
  }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion))
  }
  }
  }.padding(.vertical,3)
  }
- HStack { Image(systemName:"magnifyingglass"); TextField("Apps suchen",text:$search); Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill") } }.padding(12).background(.ultraThinMaterial,in:Capsule())
- ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Favoriten","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(9).background(folder == g ? tint.opacity(0.5) : Color.white.opacity(0.12),in:Capsule()) } } }
+ HStack { Image(systemName:"magnifyingglass"); TextField("Apps suchen",text:$search); Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill") } }.padding(12).modifier(StoreGlass(radius:22))
+ ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Favoriten","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(9).background(folder == g ? Color(red:0.204,green:0.318,blue:0.482) : Color.white.opacity(0.07),in:Capsule()) } } }
  ScrollView {
- LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:geo.size.width > 1000 ? 9 : geo.size.width > 650 ? 7 : (large ? 3 : max(3,min(columns,5)))),spacing:20) {
+ LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:geo.size.width > 1000 ? 8 : geo.size.width > 650 ? 6 : (large ? 3 : max(3,min(columns,5)))),spacing:12) {
  ForEach(filtered) { app in tile(app) }
  }.padding(.vertical,8)
  }
- HStack(spacing: max(8,min(28,geo.size.width * 0.035))) { ForEach(dockApps) { app in tile(app, label:false, iconSize:max(36,min(76,(geo.size.width - 80) / CGFloat(max(4,dockApps.count)) * 0.68))) } }.padding(.horizontal,max(12,min(32,geo.size.width * 0.035))).padding(.vertical,max(8,min(16,geo.size.height * 0.018))).frame(maxWidth:min(geo.size.width * 0.94,620)).frame(maxWidth:.infinity).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:30)).overlay(RoundedRectangle(cornerRadius:30).strokeBorder(.white.opacity(0.15),lineWidth:0.5))
+ HStack(spacing: max(8,min(28,geo.size.width * 0.035))) { ForEach(dockApps) { app in tile(app, label:false, iconSize:max(36,min(76,(geo.size.width - 80) / CGFloat(max(4,dockApps.count)) * 0.68))) } }.padding(.horizontal,max(12,min(32,geo.size.width * 0.035))).padding(.vertical,max(8,min(16,geo.size.height * 0.018))).frame(maxWidth:min(geo.size.width * 0.94,620)).frame(maxWidth:.infinity).modifier(StoreGlass(radius:30))
  }.padding(.horizontal,geo.size.width > 650 ? 42 : 16).padding(.vertical,geo.size.width > 650 ? 24 : 8)
  .simultaneousGesture(DragGesture(minimumDistance:45).onEnded { v in if abs(v.translation.width) > abs(v.translation.height) { return }; if v.startLocation.y > geo.size.height * 0.75 && v.translation.height < -65 { drawer = true; folder = "" }; if v.startLocation.y < 85 && v.translation.height > 65 { control = true } })
  }.foregroundStyle(.white)
@@ -154,7 +158,7 @@ struct Home: View {
  Image(systemName:app.icon).symbolRenderingMode(.monochrome).font(.system(size:iconSize * 0.48,weight:.medium)).foregroundStyle(app.name == "Notizen" || app.name == "Kalender" ? Color.black.opacity(0.8) : Color.white)
  }.frame(width:iconSize,height:iconSize).overlay(RoundedRectangle(cornerRadius:15).strokeBorder(.white.opacity(0.16),lineWidth:0.5)).shadow(color:.black.opacity(0.22),radius:3,y:2)
  if label && !hideNames { Text(app.name).font(.system(size:11)).lineLimit(1); if app.url.isEmpty && systemShortcuts[app.name] == nil { Text("Einrichten").font(.system(size:8)).foregroundStyle(.secondary) } }
- }.frame(maxWidth:.infinity) }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion)).contextMenu { Button(favoriteNames.contains(app.name) ? "Favorit entfernen" : "Zu Favoriten") { toggleFavorite(app) }; Button("Dock umschalten") { toggleDock(app) }; if app.group != "Sobotec" && app.group != "Eigene" { Button("System-App verknüpfen") { shortcutName = systemShortcuts[app.name] ?? "Öffne " + app.name; shortcutApp = app } }; Button("Ausblenden") { hiddenApps = (hiddenNames + [app.name]).joined(separator:";") } }
+ }.padding(.vertical,8).frame(maxWidth:.infinity).modifier(StoreGlass(radius:18)) }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion)).contextMenu { Button(favoriteNames.contains(app.name) ? "Favorit entfernen" : "Zu Favoriten") { toggleFavorite(app) }; Button("Dock umschalten") { toggleDock(app) }; if app.group != "Sobotec" && app.group != "Eigene" { Button("System-App verknüpfen") { shortcutName = systemShortcuts[app.name] ?? "Öffne " + app.name; shortcutApp = app } }; Button("Ausblenden") { hiddenApps = (hiddenNames + [app.name]).joined(separator:";") } }
  }
  func iconColors(_ app:Entry) -> [Color] {
  switch app.name {
@@ -195,5 +199,15 @@ struct SpringTileStyle: ButtonStyle {
  
  .opacity(configuration.isPressed ? 0.85 : 1)
  .animation(enabled ? .spring(response:0.32,dampingFraction:0.85) : nil,value:configuration.isPressed)
+ }
+}
+
+struct StoreGlass: ViewModifier {
+ let radius: CGFloat
+ func body(content: Content) -> some View {
+ content.background(LinearGradient(colors:[Color(red:0.16,green:0.21,blue:0.30),Color(red:0.082,green:0.114,blue:0.169)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:radius))
+ .overlay(RoundedRectangle(cornerRadius:radius).strokeBorder(.white.opacity(0.19),lineWidth:1))
+ .shadow(color:.black.opacity(0.28),radius:0,x:0,y:3)
+ .shadow(color:.black.opacity(0.24),radius:8,x:0,y:5)
  }
 }
