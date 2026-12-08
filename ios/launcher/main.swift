@@ -118,7 +118,8 @@ struct Home: View {
  RadialGradient(colors:[Color(red:0.08,green:0.48,blue:0.83),.clear],center:.topLeading,startRadius:0,endRadius:geo.size.width * 0.85)
  RadialGradient(colors:[Color(red:0.53,green:0.20,blue:0.55),.clear],center:.trailing,startRadius:0,endRadius:geo.size.width * 0.65)
  }.ignoresSafeArea()
-  VStack(spacing:compact ? 8 : 12) {
+  if let wallpaper = wallpaper { Image(uiImage:wallpaper).resizable().aspectRatio(contentMode:wallpaperFill ? .fill : .fit).frame(width:geo.size.width,height:geo.size.height).clipped().overlay(Color.black.opacity(wallpaperDim)).ignoresSafeArea() }
+ VStack(spacing:compact ? 8 : 12) {
  HStack { VStack(alignment:.leading,spacing:4) { Text("SOBOTEC").font(.system(size:10,weight:.semibold)).tracking(1).foregroundStyle(Color(red:0.72,green:0.77,blue:0.85)); Text("Apps").font(.system(size:compact ? 22 : 28,weight:.bold)).tracking(-0.5) }; Spacer(); Button { systemMode = true } label: { Image(systemName:"house.circle").font(.title2) }; Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
  if !drawer && search.isEmpty && folder.isEmpty {
  if showClock || widgetBattery || widgetDate {
