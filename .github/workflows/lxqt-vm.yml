@@ -3,41 +3,26 @@ on:
   push:
     branches: [linux-test]
     paths: ['.github/workflows/lxqt-vm.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
-    timeout-minutes: 360
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Fetch UTM
-        run: git clone --branch v4.7.5 --recurse-submodules https://github.com/utmapp/UTM.git upstream
-      - name: Dependencies
+      - name: Download official UTM SE 4.7.5
+        run: curl --fail --location --retry 3 https://github.com/utmapp/UTM/releases/download/v4.7.5/UTM-SE.ipa -o Sobotec-Linux-LXQt-Engine.ipa
+      - name: Verify IPA
         run: |
-          brew install bison pkg-config gettext glib-utils libgpg-error nasm make meson cmake llvm spirv-llvm-translator spirv-tools spirv-headers glslang libxcb libxrandr ldid dpkg
-          pip3 install --break-system-packages --user six pyparsing pyyaml setuptools distlib mako
-          gem install --user-install xcpretty
-          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
-          pkg-config --modversion SPIRV-Tools
-      - name: Build interpreter sysroot
-        working-directory: upstream
-        env:
-          NCPU: '1'
-        run: |
-          unset PKG_CONFIG_PATH PKG_CONFIG_LIBDIR
-          ./scripts/build_dependencies.sh -p ios-tci -a arm64
-      - name: Build UTM SE
-        working-directory: upstream
-        run: ./scripts/build_utm.sh -k iphoneos -s iOS-SE -a arm64 -o UTM
-      - name: Package
-        working-directory: upstream
-        run: |
-          ./scripts/package.sh ipa-se UTM.xcarchive .
-          cp "UTM SE.ipa" ../Sobotec-Linux-LXQt-Engine.ipa
-          git rev-parse HEAD > ../upstream-revision.txt
+          unzip -tq Sobotec-Linux-LXQt-Engine.ipa
+          python3 -c 'import zipfile,plistlib; z=zipfile.ZipFile("Sobotec-Linux-LXQt-Engine.ipa"); p=next(n for n in z.namelist() if n.startswith("Payload/") and n.count("/")==2 and n.endswith(".app/Info.plist")); d=plistlib.loads(z.read(p)); assert d["CFBundleIdentifier"]=="com.utmapp.UTM-SE",d; assert d["CFBundleShortVersionString"]=="4.7.5",d; print(d["CFBundleVersion"])'
+          sha256sum Sobotec-Linux-LXQt-Engine.ipa > SHA256SUMS.txt
+          echo 'Official UTM SE v4.7.5; unchanged binary; Debian LXQt guest separate; signing required for sideloading.' > upstream-revision.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Sobotec-Linux-LXQt-Engine
           path: |
             Sobotec-Linux-LXQt-Engine.ipa
+            SHA256SUMS.txt
             upstream-revision.txt
