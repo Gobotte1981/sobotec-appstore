@@ -103,17 +103,17 @@ struct Home: View {
  let compact = geo.size.height < 850
  ZStack {
  ZStack {
- Color(red:0.10,green:0.08,blue:0.11)
- RadialGradient(colors:[Color(red:0.28,green:0.12,blue:0.23),.clear],center:.topLeading,startRadius:0,endRadius:geo.size.width * 0.85)
- RadialGradient(colors:[Color(red:0.18,green:0.10,blue:0.16),.clear],center:.trailing,startRadius:0,endRadius:geo.size.width * 0.65)
+ Color(red:0.045,green:0.075,blue:0.13)
+ RadialGradient(colors:[Color(red:0.12,green:0.26,blue:0.43),.clear],center:.topLeading,startRadius:0,endRadius:geo.size.width * 0.85)
+ RadialGradient(colors:[Color(red:0.08,green:0.17,blue:0.30),.clear],center:.trailing,startRadius:0,endRadius:geo.size.width * 0.65)
  }.ignoresSafeArea()
  HStack(spacing:12) {
  VStack(spacing:12) {
- Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill").font(.title2).foregroundStyle(Color(red:0.91,green:0.33,blue:0.13)) }.accessibilityLabel("App-Übersicht")
+ Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill").font(.title2).foregroundStyle(Color(red:0.23,green:0.58,blue:0.94)) }.accessibilityLabel("App-Übersicht")
  ForEach(dockApps) { app in tile(app,label:false,iconSize:40) }
  Spacer(minLength:0)
  Button { settings = true } label: { Image(systemName:"gearshape").font(.title2) }.accessibilityLabel("Einstellungen")
- }.padding(8).frame(width:58).frame(maxHeight:.infinity).background(Color(red:0.15,green:0.13,blue:0.15),in:RoundedRectangle(cornerRadius:12))
+ }.padding(8).frame(width:58).frame(maxHeight:.infinity).background(Color(red:0.10,green:0.16,blue:0.24),in:RoundedRectangle(cornerRadius:12))
  VStack(spacing:compact ? 8 : 12) {
  HStack { VStack(alignment:.leading,spacing:4) { Text("SOBOTEC").font(.system(size:10,weight:.semibold)).tracking(1).foregroundStyle(Color(red:0.72,green:0.77,blue:0.85)); Text("Apps").font(.system(size:compact ? 22 : 28,weight:.bold)).tracking(-0.5) }; Spacer(); Button { systemMode = true } label: { Image(systemName:"house.circle").font(.title2) }; Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
  if showClock && !drawer && search.isEmpty {
@@ -134,7 +134,7 @@ struct Home: View {
  }.padding(.vertical,2)
  }
  HStack { Image(systemName:"magnifyingglass"); TextField("Apps suchen",text:$search); Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill") } }.padding(9).modifier(StoreGlass(radius:16))
- ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Favoriten","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(6).background(folder == g ? Color(red:0.91,green:0.33,blue:0.13) : Color.white.opacity(0.07),in:Capsule()) } } }
+ ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Favoriten","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(6).background(folder == g ? Color(red:0.23,green:0.58,blue:0.94) : Color.white.opacity(0.07),in:Capsule()) } } }
  ScrollView {
  LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:geo.size.width > 1000 ? 8 : geo.size.width > 650 ? 6 : (large ? 2 : max(3,min(columns,4)))),spacing:16) {
  ForEach(filtered) { app in tile(app, iconSize:compact ? 48 : 56) }
@@ -221,7 +221,7 @@ struct SpringTileStyle: ButtonStyle {
 struct StoreGlass: ViewModifier {
  let radius: CGFloat
  func body(content: Content) -> some View {
- content.background(LinearGradient(colors:[Color(red:0.20,green:0.17,blue:0.20),Color(red:0.14,green:0.12,blue:0.15)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:radius))
+ content.background(LinearGradient(colors:[Color(red:0.15,green:0.23,blue:0.34),Color(red:0.09,green:0.15,blue:0.24)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:radius))
  .overlay(RoundedRectangle(cornerRadius:radius).strokeBorder(.white.opacity(0.19),lineWidth:1))
  .shadow(color:.black.opacity(0.28),radius:0,x:0,y:3)
  .shadow(color:.black.opacity(0.24),radius:8,x:0,y:5)
