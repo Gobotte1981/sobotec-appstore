@@ -185,7 +185,7 @@ struct Home: View {
  default: return [palette[app.color],palette[app.color].opacity(0.55)]
  }
  }
- func launch(_ app:Entry) { if let name = systemShortcuts[app.name] { var parts = URLComponents(); parts.scheme = "shortcuts"; parts.host = "run-shortcut"; parts.queryItems = [URLQueryItem(name:"name",value:name)]; if let url = parts.url { openURL(url) { ok in if !ok { message = "Kurzbefehle konnte nicht geöffnet werden." } }; return } }; if app.name == "Einstellungen" || app.url.isEmpty { shortcutName = "Öffne " + app.name; shortcutApp = app; return }; if app.group == "Sobotec" { webPage = url; return }; openURL(url) { ok in if !ok { message = "Dieser App-Link wird auf dem Gerät nicht unterstützt." } } }
+ func launch(_ app:Entry) { if let name = systemShortcuts[app.name] { var parts = URLComponents(); parts.scheme = "shortcuts"; parts.host = "run-shortcut"; parts.queryItems = [URLQueryItem(name:"name",value:name)]; if let url = parts.url { openURL(url) { ok in if !ok { message = "Kurzbefehle konnte nicht geöffnet werden." } }; return } }; if app.name == "Einstellungen" || app.url.isEmpty { shortcutName = "Öffne " + app.name; shortcutApp = app; return }; guard let url = URL(string:app.url) else { message = "Ungültiger App-Link."; return }; if app.group == "Sobotec" { webPage = url; return }; openURL(url) { ok in if !ok { message = "Dieser App-Link wird auf dem Gerät nicht unterstützt." } } }
 }
 
 struct LauncherBrowser: View {
