@@ -100,45 +100,41 @@ struct Home: View {
  }
  var body: some View {
  GeometryReader { geo in
+ let compact = geo.size.height < 850
  ZStack {
  ZStack {
  Color(red:0.035,green:0.047,blue:0.078)
  RadialGradient(colors:[Color(red:0.137,green:0.239,blue:0.4),.clear],center:.topLeading,startRadius:0,endRadius:geo.size.width * 0.85)
  RadialGradient(colors:[Color(red:0.208,green:0.141,blue:0.302),.clear],center:.trailing,startRadius:0,endRadius:geo.size.width * 0.65)
  }.ignoresSafeArea()
- VStack(spacing:geo.size.width > 650 ? 22 : 14) {
- HStack { VStack(alignment:.leading,spacing:4) { Text("SOBOTEC ALLROUND · FUTURE EDITION").font(.system(size:10,weight:.semibold)).tracking(1).foregroundStyle(Color(red:0.72,green:0.77,blue:0.85)); Text("Launcher.").font(.system(size:geo.size.width > 650 ? 56 : 38,weight:.bold)).tracking(-2) }; Spacer(); Button { systemMode = true } label: { Image(systemName:"house.circle").font(.title2) }; Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
+ VStack(spacing:compact ? 8 : 12) {
+ HStack { VStack(alignment:.leading,spacing:4) { Text("SOBOTEC ALLROUND · FUTURE EDITION").font(.system(size:10,weight:.semibold)).tracking(1).foregroundStyle(Color(red:0.72,green:0.77,blue:0.85)); Text("Launcher.").font(.system(size:compact ? 28 : 36,weight:.bold)).tracking(-2) }; Spacer(); Button { systemMode = true } label: { Image(systemName:"house.circle").font(.title2) }; Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
  if showClock && !drawer && search.isEmpty {
- VStack(alignment:.leading,spacing:4) {
- TimelineView(.periodic(from:Date(),by:30)) { context in Text(context.date,style:.time).font(.system(size:65,weight:.light,design:.rounded)) }
- Text(Date(),style:.date).font(.headline)
- }.frame(maxWidth:.infinity,alignment:.leading).padding(18).modifier(StoreGlass(radius:30))
+ HStack(spacing:12) {
+ TimelineView(.periodic(from:Date(),by:30)) { context in Text(context.date,style:.time).font(.system(size:compact ? 30 : 38,weight:.light,design:.rounded)) }
+ Spacer(); Text(Date(),style:.date).font(.subheadline)
+ }.frame(maxWidth:.infinity,alignment:.leading).padding(10).modifier(StoreGlass(radius:18))
  }
  if !drawer && search.isEmpty && folder.isEmpty {
- ScrollView(.horizontal,showsIndicators:false) {
- HStack(spacing:12) {
+ HStack(spacing:8) {
  ForEach(Array(apps.prefix(3))) { app in
  Button { launch(app) } label: {
- VStack(alignment:.leading,spacing:10) {
- HStack { Image(systemName:app.icon).font(.system(size:28,weight:.medium)); Spacer(); Image(systemName:"arrow.up.right").font(.caption.bold()) }
- Spacer(minLength:0)
- Text(app.name).font(.headline)
+ HStack(spacing:6) { Image(systemName:app.icon).font(.system(size:18,weight:.medium)); Text(app.name).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7); Spacer(minLength:0)
  
- }.padding(15).frame(width:geo.size.width > 650 ? 210 : 146,height:110).modifier(StoreGlass(radius:25))
+ }.padding(9).frame(maxWidth:.infinity).frame(height:44).modifier(StoreGlass(radius:14))
  }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion))
  }
+ }.padding(.vertical,2)
  }
- }.padding(.vertical,3)
- }
- HStack { Image(systemName:"magnifyingglass"); TextField("Apps suchen",text:$search); Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill") } }.padding(12).modifier(StoreGlass(radius:22))
- ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Favoriten","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(9).background(folder == g ? Color(red:0.204,green:0.318,blue:0.482) : Color.white.opacity(0.07),in:Capsule()) } } }
+ HStack { Image(systemName:"magnifyingglass"); TextField("Apps suchen",text:$search); Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill") } }.padding(9).modifier(StoreGlass(radius:16))
+ ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Favoriten","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(6).background(folder == g ? Color(red:0.204,green:0.318,blue:0.482) : Color.white.opacity(0.07),in:Capsule()) } } }
  ScrollView {
  LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:geo.size.width > 1000 ? 8 : geo.size.width > 650 ? 6 : (large ? 3 : max(3,min(columns,5)))),spacing:12) {
- ForEach(filtered) { app in tile(app) }
- }.padding(.vertical,8)
- }
- HStack(spacing: max(8,min(28,geo.size.width * 0.035))) { ForEach(dockApps) { app in tile(app, label:false, iconSize:max(36,min(76,(geo.size.width - 80) / CGFloat(max(4,dockApps.count)) * 0.68))) } }.padding(.horizontal,max(12,min(32,geo.size.width * 0.035))).padding(.vertical,max(8,min(16,geo.size.height * 0.018))).frame(maxWidth:min(geo.size.width * 0.94,620)).frame(maxWidth:.infinity).modifier(StoreGlass(radius:30))
- }.padding(.horizontal,geo.size.width > 650 ? 42 : 16).padding(.vertical,geo.size.width > 650 ? 24 : 8)
+ ForEach(filtered) { app in tile(app, iconSize:compact ? 44 : 52) }
+ }.padding(.vertical,6)
+ }.frame(maxHeight:.infinity).layoutPriority(1)
+ HStack(spacing: max(8,min(28,geo.size.width * 0.035))) { ForEach(dockApps) { app in tile(app, label:false, iconSize:compact ? 40 : 48) } }.padding(.horizontal,max(12,min(32,geo.size.width * 0.035))).padding(.vertical,4).frame(maxWidth: min(geo.size.width * 0.92,440)).modifier(StoreGlass(radius:20)).frame(maxWidth:.infinity)
+ }.padding(.horizontal,geo.size.width > 650 ? 20 : 12).padding(.vertical,8)
  .simultaneousGesture(DragGesture(minimumDistance:45).onEnded { v in if abs(v.translation.width) > abs(v.translation.height) { return }; if v.startLocation.y > geo.size.height * 0.75 && v.translation.height < -65 { drawer = true; folder = "" }; if v.startLocation.y < 85 && v.translation.height > 65 { control = true } })
  }.foregroundStyle(.white)
  }.onAppear { if !reduceMotion && playfulEffects { withAnimation(.easeInOut(duration:8).repeatForever(autoreverses:true)) { animateBackground = true } } }.animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:drawer).animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:folder).fullScreenCover(isPresented:Binding(get:{webPage != nil},set:{if !$0 {webPage = nil}})) { if let url = webPage { LauncherBrowser(url:url,onHome:{webPage = nil}) } }.preferredColorScheme(.dark).alert("App öffnen",isPresented:Binding(get:{ !message.isEmpty },set:{ if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) }
