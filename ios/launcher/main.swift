@@ -93,7 +93,7 @@ struct Home: View {
  ForEach(Array(apps.prefix(3))) { app in
  Button { launch(app) } label: {
  VStack(alignment:.leading,spacing:10) {
- HStack { Image(systemName:app.icon).font(.system(size:iconSize * 0.48,weight:.medium)); Spacer(); Image(systemName:"arrow.up.right").font(.caption.bold()) }
+ HStack { Image(systemName:app.icon).font(.system(size:28,weight:.medium)); Spacer(); Image(systemName:"arrow.up.right").font(.caption.bold()) }
  Spacer(minLength:0)
  Text(app.name).font(.headline)
  
