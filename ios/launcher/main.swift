@@ -14,7 +14,7 @@ struct Home: View {
  @State private var search = ""
  @State private var webPage: URL? = nil
  @State private var animateBackground = false
- @AppStorage("playfulEffects") private var playfulEffects = true
+ @AppStorage("playfulEffects") private var playfulEffects = false
  @State private var pulse = false
  @Environment(\.accessibilityReduceMotion) private var reduceMotion
  @State private var drawer = false
@@ -104,16 +104,16 @@ struct Home: View {
  ZStack {
  ZStack {
  Color(red:0.035,green:0.047,blue:0.078)
- RadialGradient(colors:[Color(red:0.137,green:0.239,blue:0.4),.clear],center:.topLeading,startRadius:0,endRadius:geo.size.width * 0.85)
- RadialGradient(colors:[Color(red:0.208,green:0.141,blue:0.302),.clear],center:.trailing,startRadius:0,endRadius:geo.size.width * 0.65)
+ RadialGradient(colors:[Color(red:0.12,green:0.22,blue:0.32),.clear],center:.topLeading,startRadius:0,endRadius:geo.size.width * 0.85)
+ RadialGradient(colors:[Color(red:0.14,green:0.19,blue:0.27),.clear],center:.trailing,startRadius:0,endRadius:geo.size.width * 0.65)
  }.ignoresSafeArea()
  VStack(spacing:compact ? 8 : 12) {
- HStack { VStack(alignment:.leading,spacing:4) { Text("SOBOTEC ALLROUND · FUTURE EDITION").font(.system(size:10,weight:.semibold)).tracking(1).foregroundStyle(Color(red:0.72,green:0.77,blue:0.85)); Text("Launcher.").font(.system(size:compact ? 28 : 36,weight:.bold)).tracking(-2) }; Spacer(); Button { systemMode = true } label: { Image(systemName:"house.circle").font(.title2) }; Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
+ HStack { VStack(alignment:.leading,spacing:4) { Text("SOBOTEC").font(.system(size:10,weight:.semibold)).tracking(1).foregroundStyle(Color(red:0.72,green:0.77,blue:0.85)); Text("Startseite").font(.system(size:compact ? 22 : 28,weight:.bold)).tracking(-0.5) }; Spacer(); Button { systemMode = true } label: { Image(systemName:"house.circle").font(.title2) }; Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
  if showClock && !drawer && search.isEmpty {
  HStack(spacing:12) {
  TimelineView(.periodic(from:Date(),by:30)) { context in Text(context.date,style:.time).font(.system(size:compact ? 30 : 38,weight:.light,design:.rounded)) }
  Spacer(); Text(Date(),style:.date).font(.subheadline)
- }.frame(maxWidth:.infinity,alignment:.leading).padding(10).modifier(StoreGlass(radius:18))
+ }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,6)
  }
  if !drawer && search.isEmpty && folder.isEmpty {
  HStack(spacing:8) {
@@ -121,7 +121,7 @@ struct Home: View {
  Button { launch(app) } label: {
  HStack(spacing:6) { Image(systemName:app.icon).font(.system(size:18,weight:.medium)); Text(app.name).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7); Spacer(minLength:0)
  
- }.padding(9).frame(maxWidth:.infinity).frame(height:44).modifier(StoreGlass(radius:14))
+ }.padding(9).frame(maxWidth:.infinity).frame(height:44).background(.white.opacity(0.08),in:RoundedRectangle(cornerRadius:14))
  }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion))
  }
  }.padding(.vertical,2)
@@ -129,11 +129,11 @@ struct Home: View {
  HStack { Image(systemName:"magnifyingglass"); TextField("Apps suchen",text:$search); Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill") } }.padding(9).modifier(StoreGlass(radius:16))
  ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Favoriten","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(6).background(folder == g ? Color(red:0.204,green:0.318,blue:0.482) : Color.white.opacity(0.07),in:Capsule()) } } }
  ScrollView {
- LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:geo.size.width > 1000 ? 8 : geo.size.width > 650 ? 6 : (large ? 3 : max(3,min(columns,5)))),spacing:12) {
- ForEach(filtered) { app in tile(app, iconSize:compact ? 44 : 52) }
+ LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:geo.size.width > 1000 ? 8 : geo.size.width > 650 ? 6 : (large ? 3 : max(3,min(columns,5)))),spacing:16) {
+ ForEach(filtered) { app in tile(app, iconSize:compact ? 48 : 56) }
  }.padding(.vertical,6)
  }.frame(maxHeight:.infinity).layoutPriority(1)
- HStack(spacing: max(8,min(28,geo.size.width * 0.035))) { ForEach(dockApps) { app in tile(app, label:false, iconSize:compact ? 40 : 48) } }.padding(.horizontal,max(12,min(32,geo.size.width * 0.035))).padding(.vertical,4).frame(maxWidth: min(geo.size.width * 0.92,440)).modifier(StoreGlass(radius:20)).frame(maxWidth:.infinity)
+ HStack(spacing: max(8,min(28,geo.size.width * 0.035))) { ForEach(dockApps) { app in tile(app, label:false, iconSize:compact ? 40 : 48) } }.padding(.horizontal,max(12,min(32,geo.size.width * 0.035))).padding(.vertical,4).frame(maxWidth: min(geo.size.width * 0.92,440)).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:24)).frame(maxWidth:.infinity)
  }.padding(.horizontal,geo.size.width > 650 ? 20 : 12).padding(.vertical,8)
  .simultaneousGesture(DragGesture(minimumDistance:45).onEnded { v in if abs(v.translation.width) > abs(v.translation.height) { return }; if v.startLocation.y > geo.size.height * 0.75 && v.translation.height < -65 { drawer = true; folder = "" }; if v.startLocation.y < 85 && v.translation.height > 65 { control = true } })
  }.foregroundStyle(.white)
@@ -162,11 +162,11 @@ struct Home: View {
  func tile(_ app:Entry,label:Bool = true,iconSize:CGFloat = 58) -> some View {
  Button { launch(app) } label: { VStack(spacing:5) {
  ZStack {
- RoundedRectangle(cornerRadius:15).fill(LinearGradient(colors:iconColors(app),startPoint:.topLeading,endPoint:.bottomTrailing))
+ RoundedRectangle(cornerRadius:iconSize * 0.25).fill(iconColors(app).last ?? .gray)
  Image(systemName:app.icon).symbolRenderingMode(.monochrome).font(.system(size:iconSize * 0.48,weight:.medium)).foregroundStyle(app.name == "Notizen" || app.name == "Kalender" ? Color.black.opacity(0.8) : Color.white)
- }.frame(width:iconSize,height:iconSize).overlay(RoundedRectangle(cornerRadius:15).strokeBorder(.white.opacity(0.16),lineWidth:0.5)).shadow(color:.black.opacity(0.22),radius:3,y:2)
+ }.frame(width:iconSize,height:iconSize)
  if label && !hideNames { Text(app.name).font(.system(size:11)).lineLimit(1); if app.url.isEmpty && systemShortcuts[app.name] == nil { Text("Einrichten").font(.system(size:8)).foregroundStyle(.secondary) } }
- }.padding(.vertical,8).frame(maxWidth:.infinity).modifier(StoreGlass(radius:18)) }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion)).contextMenu { Button(favoriteNames.contains(app.name) ? "Favorit entfernen" : "Zu Favoriten") { toggleFavorite(app) }; Button("Dock umschalten") { toggleDock(app) }; if app.group != "Sobotec" && app.group != "Eigene" { Button("System-App verknüpfen") { shortcutName = systemShortcuts[app.name] ?? "Öffne " + app.name; shortcutApp = app } }; Button("Ausblenden") { hiddenApps = (hiddenNames + [app.name]).joined(separator:";") } }
+ }.padding(.vertical,5).frame(maxWidth:.infinity) }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion)).contextMenu { Button(favoriteNames.contains(app.name) ? "Favorit entfernen" : "Zu Favoriten") { toggleFavorite(app) }; Button("Dock umschalten") { toggleDock(app) }; if app.group != "Sobotec" && app.group != "Eigene" { Button("System-App verknüpfen") { shortcutName = systemShortcuts[app.name] ?? "Öffne " + app.name; shortcutApp = app } }; Button("Ausblenden") { hiddenApps = (hiddenNames + [app.name]).joined(separator:";") } }
  }
  func iconColors(_ app:Entry) -> [Color] {
  switch app.name {
