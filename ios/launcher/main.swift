@@ -103,26 +103,23 @@ struct Home: View {
  let compact = geo.size.height < 850
  ZStack {
  ZStack {
- Color(red:0.045,green:0.075,blue:0.13)
- RadialGradient(colors:[Color(red:0.12,green:0.26,blue:0.43),.clear],center:.topLeading,startRadius:0,endRadius:geo.size.width * 0.85)
- RadialGradient(colors:[Color(red:0.08,green:0.17,blue:0.30),.clear],center:.trailing,startRadius:0,endRadius:geo.size.width * 0.65)
+ Color(red:0.12,green:0.10,blue:0.32)
+ RadialGradient(colors:[Color(red:0.08,green:0.48,blue:0.83),.clear],center:.topLeading,startRadius:0,endRadius:geo.size.width * 0.85)
+ RadialGradient(colors:[Color(red:0.53,green:0.20,blue:0.55),.clear],center:.trailing,startRadius:0,endRadius:geo.size.width * 0.65)
  }.ignoresSafeArea()
- HStack(spacing:12) {
- VStack(spacing:12) {
- Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill").font(.title2).foregroundStyle(Color(red:0.23,green:0.58,blue:0.94)) }.accessibilityLabel("App-Übersicht")
- ForEach(dockApps) { app in tile(app,label:false,iconSize:40) }
- Spacer(minLength:0)
- Button { settings = true } label: { Image(systemName:"gearshape").font(.title2) }.accessibilityLabel("Einstellungen")
- }.padding(8).frame(width:58).frame(maxHeight:.infinity).background(Color(red:0.10,green:0.16,blue:0.24),in:RoundedRectangle(cornerRadius:12))
- VStack(spacing:compact ? 8 : 12) {
+  VStack(spacing:compact ? 8 : 12) {
  HStack { VStack(alignment:.leading,spacing:4) { Text("SOBOTEC").font(.system(size:10,weight:.semibold)).tracking(1).foregroundStyle(Color(red:0.72,green:0.77,blue:0.85)); Text("Apps").font(.system(size:compact ? 22 : 28,weight:.bold)).tracking(-0.5) }; Spacer(); Button { systemMode = true } label: { Image(systemName:"house.circle").font(.title2) }; Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
  if showClock && !drawer && search.isEmpty {
  HStack(spacing:12) {
  TimelineView(.periodic(from:Date(),by:30)) { context in Text(context.date,style:.time).font(.system(size:compact ? 30 : 38,weight:.light,design:.rounded)) }
  Spacer(); Text(Date(),style:.date).font(.subheadline)
- }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,6)
+ }.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
  }
  if !drawer && search.isEmpty && folder.isEmpty {
+ HStack(spacing:10) {
+ VStack(alignment:.leading,spacing:5) { Label("Akku",systemImage:"battery.50percent").font(.caption); Text(UIDevice.current.batteryLevel < 0 ? "—" : "\(Int(UIDevice.current.batteryLevel * 100))%").font(.title2.bold()) }.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18))
+ VStack(alignment:.leading,spacing:5) { Label("Heute",systemImage:"calendar").font(.caption); Text(Date(),style:.date).font(.subheadline.bold()).lineLimit(1) }.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18))
+ }
  HStack(spacing:8) {
  ForEach(Array(apps.prefix(3))) { app in
  Button { launch(app) } label: {
@@ -133,7 +130,7 @@ struct Home: View {
  }
  }.padding(.vertical,2)
  }
- HStack { Image(systemName:"magnifyingglass"); TextField("Apps suchen",text:$search); Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill") } }.padding(9).modifier(StoreGlass(radius:16))
+
  ScrollView(.horizontal,showsIndicators:false) { HStack { ForEach(["","Favoriten","Sobotec","Kommunikation","System","Medien","Internet","Reisen","Eigene"],id:\.self) { g in Button(g.isEmpty ? "Alle" : g) { folder = g }.font(.caption.bold()).padding(6).background(folder == g ? Color(red:0.23,green:0.58,blue:0.94) : Color.white.opacity(0.07),in:Capsule()) } } }
  ScrollView {
  LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:geo.size.width > 1000 ? 8 : geo.size.width > 650 ? 6 : (large ? 2 : max(3,min(columns,4)))),spacing:16) {
@@ -141,11 +138,12 @@ struct Home: View {
  }.padding(.vertical,6)
  }.frame(maxHeight:.infinity).layoutPriority(1)
 
- }
- }.padding(.horizontal,geo.size.width > 650 ? 20 : 8).padding(.vertical,8)
+ HStack(spacing:12) { ForEach(dockApps) { app in tile(app,label:false,iconSize:44) } }.padding(6).frame(maxWidth:360).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:24))
+ HStack { Image(systemName:"magnifyingglass"); TextField("Apps suchen",text:$search); Button { drawer.toggle(); folder = "" } label: { Image(systemName:"square.grid.3x3.fill") } }.padding(10).frame(maxWidth:420).background(.ultraThinMaterial,in:Capsule())
+ }.padding(.horizontal,geo.size.width > 650 ? 20 : 12).padding(.vertical,8)
  .simultaneousGesture(DragGesture(minimumDistance:45).onEnded { v in if abs(v.translation.width) > abs(v.translation.height) { return }; if v.startLocation.y > geo.size.height * 0.75 && v.translation.height < -65 { drawer = true; folder = "" }; if v.startLocation.y < 85 && v.translation.height > 65 { control = true } })
  }.foregroundStyle(.white)
- }.onAppear { if !reduceMotion && playfulEffects { withAnimation(.easeInOut(duration:8).repeatForever(autoreverses:true)) { animateBackground = true } } }.animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:drawer).animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:folder).fullScreenCover(isPresented:Binding(get:{webPage != nil},set:{if !$0 {webPage = nil}})) { if let url = webPage { LauncherBrowser(url:url,onHome:{webPage = nil}) } }.preferredColorScheme(.dark).alert("App öffnen",isPresented:Binding(get:{ !message.isEmpty },set:{ if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) }
+ }.onAppear { UIDevice.current.isBatteryMonitoringEnabled = true; if !reduceMotion && playfulEffects { withAnimation(.easeInOut(duration:8).repeatForever(autoreverses:true)) { animateBackground = true } } }.animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:drawer).animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:folder).fullScreenCover(isPresented:Binding(get:{webPage != nil},set:{if !$0 {webPage = nil}})) { if let url = webPage { LauncherBrowser(url:url,onHome:{webPage = nil}) } }.preferredColorScheme(.dark).alert("App öffnen",isPresented:Binding(get:{ !message.isEmpty },set:{ if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) }
  .sheet(item:$shortcutApp) { app in NavigationStack { Form {
  Section("System-App verbinden") { Text("Erstelle in Apples Kurzbefehle-App einen Kurzbefehl mit der Aktion App öffnen und wähle " + app.name + ". Gib hier denselben Namen ein."); TextField("Name des Kurzbefehls",text:$shortcutName); Button("Kurzbefehle öffnen") { if let url = URL(string:"shortcuts://") { openURL(url) } }; Button("Verknüpfung speichern") { let name = shortcutName.trimmingCharacters(in:.whitespacesAndNewlines); guard !name.isEmpty else { return }; var links = systemShortcuts; links[app.name] = name; shortcutData = (try? JSONEncoder().encode(links)) ?? Data(); shortcutApp = nil }; Button("Verknüpfung entfernen",role:.destructive) { var links = systemShortcuts; links.removeValue(forKey:app.name); shortcutData = (try? JSONEncoder().encode(links)) ?? Data(); shortcutApp = nil } }
  }.navigationTitle(app.name).toolbar { Button("Schließen") { shortcutApp = nil } } } }
