@@ -35,6 +35,10 @@ struct Home: View {
  @State private var settings = false
  @State private var message = ""
  @State private var newName = ""
+ @State private var shortcutApp: Entry? = nil
+ @State private var shortcutName = ""
+ @AppStorage("systemShortcuts") private var shortcutData = Data()
+ var systemShortcuts: [String:String] { (try? JSONDecoder().decode([String:String].self,from:shortcutData)) ?? [:] }
  @State private var newURL = ""
  @AppStorage("customApps") private var customData = Data()
  @AppStorage("accent") private var accent = 0
@@ -67,7 +71,22 @@ struct Home: View {
  Entry(name:"Health",icon:"heart.fill",url:"",group:"System",color:2),
  Entry(name:"Wallet",icon:"wallet.pass.fill",url:"",group:"System",color:4),
  Entry(name:"Einstellungen",icon:"gearshape.fill",url:"",group:"System",color:4),
- Entry(name:"Apple App Store",icon:"a.circle.fill",url:"https://apps.apple.com/",group:"Internet",color:0)]
+ Entry(name:"Apple App Store",icon:"a.circle.fill",url:"https://apps.apple.com/",group:"Internet",color:0),
+ Entry(name:"Kontakte",icon:"person.crop.circle",url:"",group:"Kommunikation",color:3),
+ Entry(name:"Kurzbefehle",icon:"square.stack",url:"shortcuts://",group:"System",color:1),
+ Entry(name:"Wo ist?",icon:"location.circle",url:"",group:"System",color:3),
+ Entry(name:"Sprachmemos",icon:"waveform",url:"",group:"Medien",color:2),
+ Entry(name:"Kompass",icon:"location.north.circle",url:"",group:"System",color:4),
+ Entry(name:"Maßband",icon:"ruler",url:"",group:"System",color:4),
+ Entry(name:"Übersetzen",icon:"character.bubble",url:"",group:"System",color:0),
+ Entry(name:"Passwörter",icon:"key.fill",url:"",group:"System",color:4),
+ Entry(name:"Home",icon:"house.fill",url:"",group:"System",color:5),
+ Entry(name:"Fitness",icon:"figure.run",url:"",group:"System",color:3),
+ Entry(name:"Watch",icon:"applewatch",url:"",group:"System",color:4),
+ Entry(name:"Freeform",icon:"scribble",url:"",group:"System",color:0),
+ Entry(name:"Journal",icon:"book.closed",url:"",group:"System",color:1),
+ Entry(name:"Tipps",icon:"lightbulb.fill",url:"",group:"System",color:5),
+ Entry(name:"iTunes Store",icon:"star.fill",url:"https://itunes.apple.com/",group:"Medien",color:1)]
  var all: [Entry] { apps + ((try? JSONDecoder().decode([Entry].self,from:customData)) ?? []) }
  let palette: [Color] = [.cyan,.purple,.pink,.green,.gray,.orange]
  var tint: Color { palette[max(0,min(accent,5))] }
@@ -115,6 +134,9 @@ struct Home: View {
  .simultaneousGesture(DragGesture(minimumDistance:45).onEnded { v in if abs(v.translation.width) > abs(v.translation.height) { return }; if v.startLocation.y > geo.size.height * 0.75 && v.translation.height < -65 { drawer = true; folder = "" }; if v.startLocation.y < 85 && v.translation.height > 65 { control = true } })
  }.foregroundStyle(.white)
  }.onAppear { if !reduceMotion && playfulEffects { withAnimation(.easeInOut(duration:8).repeatForever(autoreverses:true)) { animateBackground = true } } }.animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:drawer).animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:folder).fullScreenCover(isPresented:Binding(get:{webPage != nil},set:{if !$0 {webPage = nil}})) { if let url = webPage { LauncherBrowser(url:url,onHome:{webPage = nil}) } }.preferredColorScheme(.dark).alert("App öffnen",isPresented:Binding(get:{ !message.isEmpty },set:{ if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) }
+ .sheet(item:$shortcutApp) { app in NavigationStack { Form {
+ Section("System-App verbinden") { Text("Erstelle in Apples Kurzbefehle-App einen Kurzbefehl mit der Aktion App öffnen und wähle " + app.name + ". Gib hier denselben Namen ein."); TextField("Name des Kurzbefehls",text:$shortcutName); Button("Kurzbefehle öffnen") { if let url = URL(string:"shortcuts://") { openURL(url) } }; Button("Verknüpfung speichern") { let name = shortcutName.trimmingCharacters(in:.whitespacesAndNewlines); guard !name.isEmpty else { return }; var links = systemShortcuts; links[app.name] = name; shortcutData = (try? JSONEncoder().encode(links)) ?? Data(); shortcutApp = nil }; Button("Verknüpfung entfernen",role:.destructive) { var links = systemShortcuts; links.removeValue(forKey:app.name); shortcutData = (try? JSONEncoder().encode(links)) ?? Data(); shortcutApp = nil } }
+ }.navigationTitle(app.name).toolbar { Button("Schließen") { shortcutApp = nil } } } }
  .sheet(isPresented:$control) { NavigationStack { Form {
  Section("Kontrollzentrum") { Slider(value:$brightness,in:0...1).onChange(of:brightness) { value in UIScreen.main.brightness = CGFloat(value) }; Toggle("Uhr-Widget",isOn:$showClock); Toggle("App-Namen ausblenden",isOn:$hideNames); Button("iOS App-Einstellungen öffnen") { if let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) } } }
  }.navigationTitle("Kontrollzentrum").toolbar { Button("Fertig") { control = false } } }.presentationDetents([.medium,.large]) }
@@ -122,17 +144,17 @@ struct Home: View {
  Section("Design") { Picker("Akzentfarbe",selection:$accent) { Text("Cyan").tag(0); Text("Violett").tag(1); Text("Pink").tag(2); Text("Grün").tag(3); Text("Grau").tag(4); Text("Orange").tag(5) }; Toggle("Große Symbole",isOn:$large); Toggle("Spielerische Effekte",isOn:$playfulEffects); Picker("Raster",selection:$columns) { Text("3 Spalten").tag(3); Text("4 Spalten").tag(4); Text("5 Spalten").tag(5) }; Toggle("App-Namen ausblenden",isOn:$hideNames); Toggle("Uhr-Widget",isOn:$showClock); Toggle("Alphabetisch sortieren",isOn:$sortApps) }
  Section("Ausgeblendete Apps") { ForEach(hiddenNames,id:\.self) { name in Button("Einblenden: " + name) { hiddenApps = hiddenNames.filter { $0 != name }.joined(separator:";") } } }
  Section("App hinzufügen") { TextField("App-Name",text:$newName); TextField("URL oder App-Link",text:$newURL).textInputAutocapitalization(.never).autocorrectionDisabled(); Button("Speichern") { if !newName.isEmpty, let u = URL(string:newURL), u.scheme != nil, !all.contains(where:{$0.name == newName}) { var list = (try? JSONDecoder().decode([Entry].self,from:customData)) ?? []; list.append(Entry(name:newName,icon:"app.fill",url:newURL,group:"Eigene",color:1)); customData = (try? JSONEncoder().encode(list)) ?? Data(); newName = ""; newURL = "" } } }
- Section { Text("iOS erlaubt keine automatische Liste installierter Apps. Symbole ohne unterstützten Link sind Platzhalter.") }
+ Section { Text("iOS erlaubt keine automatische Liste installierter Apps. System-Apps ohne direkten Link können über einen selbst eingerichteten Apple-Kurzbefehl geöffnet werden.") }
  }.navigationTitle("Launcher").toolbar { Button("Fertig") { settings = false } } } }
  }
  func tile(_ app:Entry,label:Bool = true,iconSize:CGFloat = 58) -> some View {
  Button { launch(app) } label: { VStack(spacing:5) {
  ZStack {
  RoundedRectangle(cornerRadius:15).fill(LinearGradient(colors:iconColors(app),startPoint:.topLeading,endPoint:.bottomTrailing))
- Image(systemName:app.icon).symbolRenderingMode(.monochrome).font(.system(size:28,weight:.medium)).foregroundStyle(app.name == "Notizen" || app.name == "Kalender" ? Color.black.opacity(0.8) : Color.white)
+ Image(systemName:app.icon).symbolRenderingMode(.monochrome).font(.system(size:iconSize * 0.48,weight:.medium)).foregroundStyle(app.name == "Notizen" || app.name == "Kalender" ? Color.black.opacity(0.8) : Color.white)
  }.frame(width:iconSize,height:iconSize).overlay(RoundedRectangle(cornerRadius:15).strokeBorder(.white.opacity(0.16),lineWidth:0.5)).shadow(color:.black.opacity(0.22),radius:3,y:2)
- if label && !hideNames { Text(app.name).font(.system(size:11)).lineLimit(1); if app.url.isEmpty { Text("iOS").font(.system(size:8)).foregroundStyle(.secondary) } }
- }.frame(maxWidth:.infinity) }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion)).contextMenu { Button(favoriteNames.contains(app.name) ? "Favorit entfernen" : "Zu Favoriten") { toggleFavorite(app) }; Button("Dock umschalten") { toggleDock(app) }; Button("Ausblenden") { hiddenApps = (hiddenNames + [app.name]).joined(separator:";") } }
+ if label && !hideNames { Text(app.name).font(.system(size:11)).lineLimit(1); if app.url.isEmpty && systemShortcuts[app.name] == nil { Text("Einrichten").font(.system(size:8)).foregroundStyle(.secondary) } }
+ }.frame(maxWidth:.infinity) }.buttonStyle(SpringTileStyle(enabled:playfulEffects && !reduceMotion)).contextMenu { Button(favoriteNames.contains(app.name) ? "Favorit entfernen" : "Zu Favoriten") { toggleFavorite(app) }; Button("Dock umschalten") { toggleDock(app) }; if app.group != "Sobotec" && app.group != "Eigene" { Button("System-App verknüpfen") { shortcutName = systemShortcuts[app.name] ?? "Öffne " + app.name; shortcutApp = app } }; Button("Ausblenden") { hiddenApps = (hiddenNames + [app.name]).joined(separator:";") } }
  }
  func iconColors(_ app:Entry) -> [Color] {
  switch app.name {
@@ -147,7 +169,7 @@ struct Home: View {
  default: return [palette[app.color],palette[app.color].opacity(0.55)]
  }
  }
- func launch(_ app:Entry) { if app.name == "Einstellungen" { settings = true; return }; guard !app.url.isEmpty, let url = URL(string:app.url) else { message = "Diese System-App kann iOS nicht direkt aus dem Launcher öffnen."; return }; if app.group == "Sobotec" { webPage = url; return }; openURL(url) { ok in if !ok { message = "Dieser App-Link wird auf dem Gerät nicht unterstützt." } } }
+ func launch(_ app:Entry) { if let name = systemShortcuts[app.name] { var parts = URLComponents(); parts.scheme = "shortcuts"; parts.host = "run-shortcut"; parts.queryItems = [URLQueryItem(name:"name",value:name)]; if let url = parts.url { openURL(url) { ok in if !ok { message = "Kurzbefehle konnte nicht geöffnet werden." } }; return } }; if app.name == "Einstellungen" || app.url.isEmpty { shortcutName = "Öffne " + app.name; shortcutApp = app; return }; if app.group == "Sobotec" { webPage = url; return }; openURL(url) { ok in if !ok { message = "Dieser App-Link wird auf dem Gerät nicht unterstützt." } } }
 }
 
 struct LauncherBrowser: View {
