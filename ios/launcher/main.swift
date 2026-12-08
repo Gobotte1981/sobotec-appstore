@@ -12,6 +12,11 @@ struct Entry: Identifiable, Codable {
 }
 struct Home: View {
  @State private var search = ""
+ @AppStorage("widgetBattery") private var widgetBattery = true
+ @AppStorage("widgetDate") private var widgetDate = true
+ @AppStorage("widgetNotes") private var widgetNotes = false
+ @AppStorage("widgetQuickApps") private var widgetQuickApps = true
+ @AppStorage("widgetNoteText") private var widgetNoteText = ""
  @State private var webPage: URL? = nil
  @State private var animateBackground = false
  @AppStorage("playfulEffects") private var playfulEffects = false
@@ -109,17 +114,20 @@ struct Home: View {
  }.ignoresSafeArea()
   VStack(spacing:compact ? 8 : 12) {
  HStack { VStack(alignment:.leading,spacing:4) { Text("SOBOTEC").font(.system(size:10,weight:.semibold)).tracking(1).foregroundStyle(Color(red:0.72,green:0.77,blue:0.85)); Text("Apps").font(.system(size:compact ? 22 : 28,weight:.bold)).tracking(-0.5) }; Spacer(); Button { systemMode = true } label: { Image(systemName:"house.circle").font(.title2) }; Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
- if showClock && !drawer && search.isEmpty {
- HStack(spacing:12) {
- TimelineView(.periodic(from:Date(),by:30)) { context in Text(context.date,style:.time).font(.system(size:compact ? 30 : 38,weight:.light,design:.rounded)) }
- Spacer(); Text(Date(),style:.date).font(.subheadline)
- }.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
- }
  if !drawer && search.isEmpty && folder.isEmpty {
- HStack(spacing:10) {
- VStack(alignment:.leading,spacing:5) { Label("Akku",systemImage:"battery.50percent").font(.caption); Text(UIDevice.current.batteryLevel < 0 ? "—" : "\(Int(UIDevice.current.batteryLevel * 100))%").font(.title2.bold()) }.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18))
- VStack(alignment:.leading,spacing:5) { Label("Heute",systemImage:"calendar").font(.caption); Text(Date(),style:.date).font(.subheadline.bold()).lineLimit(1) }.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18))
+ if showClock || widgetBattery || widgetDate {
+ TimelineView(.periodic(from:Date(),by:15)) { context in
+ HStack(spacing:8) {
+ if showClock { Text(context.date,style:.time).font(.system(size:16,weight:.semibold,design:.rounded)) }
+ if widgetDate { Text(context.date,style:.date).font(.caption).lineLimit(1) }
+ Spacer(minLength:0)
+ if widgetBattery { Image(systemName:"battery.50percent"); Text(UIDevice.current.batteryLevel < 0 ? "—" : "\(Int(UIDevice.current.batteryLevel * 100))%").font(.caption.monospacedDigit()) }
+ }.padding(8).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:12))
  }
+ }
+ if widgetNotes { HStack { Image(systemName:"note.text"); TextField("Kurze Notiz",text:$widgetNoteText) }.padding(10).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:14)) }
+ }
+ if !drawer && search.isEmpty && folder.isEmpty && widgetQuickApps {
  HStack(spacing:8) {
  ForEach(Array(apps.prefix(3))) { app in
  Button { launch(app) } label: {
@@ -159,6 +167,7 @@ struct Home: View {
  .onChange(of:scenePhase) { phase in if phase == .active && resetOnReturn && webPage == nil && shortcutApp == nil && !settings && !systemMode { drawer = false; folder = ""; search = "" } }
  .sheet(isPresented:$settings) { NavigationStack { Form {
  Section("Systemlauncher") { Toggle("Beim Zurückkehren Startseite anzeigen",isOn:$resetOnReturn) }
+ Section("Widgets") { Toggle("Uhrzeit",isOn:$showClock); Toggle("Akku",isOn:$widgetBattery); Toggle("Datum",isOn:$widgetDate); Toggle("Notiz",isOn:$widgetNotes); Toggle("Sobotec Schnellstart",isOn:$widgetQuickApps); Text("Widgets werden innerhalb des Launchers angezeigt. iOS-Systemwidgets anderer Apps können hier nicht direkt eingebettet werden.") }
  Section("Design") { Picker("Akzentfarbe",selection:$accent) { Text("Cyan").tag(0); Text("Violett").tag(1); Text("Pink").tag(2); Text("Grün").tag(3); Text("Grau").tag(4); Text("Orange").tag(5) }; Toggle("Große Symbole",isOn:$large); Toggle("Spielerische Effekte",isOn:$playfulEffects); Picker("Raster",selection:$columns) { Text("3 Spalten").tag(3); Text("4 Spalten").tag(4); Text("5 Spalten").tag(5) }; Toggle("App-Namen ausblenden",isOn:$hideNames); Toggle("Uhr-Widget",isOn:$showClock); Toggle("Alphabetisch sortieren",isOn:$sortApps) }
  Section("Ausgeblendete Apps") { ForEach(hiddenNames,id:\.self) { name in Button("Einblenden: " + name) { hiddenApps = hiddenNames.filter { $0 != name }.joined(separator:";") } } }
  Section("App hinzufügen") { TextField("App-Name",text:$newName); TextField("URL oder App-Link",text:$newURL).textInputAutocapitalization(.never).autocorrectionDisabled(); Button("Speichern") { if !newName.isEmpty, let u = URL(string:newURL), u.scheme != nil, !all.contains(where:{$0.name == newName}) { var list = (try? JSONDecoder().decode([Entry].self,from:customData)) ?? []; list.append(Entry(name:newName,icon:"app.fill",url:newURL,group:"Eigene",color:1)); customData = (try? JSONEncoder().encode(list)) ?? Data(); newName = ""; newURL = "" } } }
