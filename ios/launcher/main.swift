@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import WebKit
+import PhotosUI
 @main struct Launcher: App { var body: some Scene { WindowGroup { Home() } } }
 struct Entry: Identifiable, Codable {
  var id: String { name }
@@ -12,6 +13,11 @@ struct Entry: Identifiable, Codable {
 }
 struct Home: View {
  @State private var search = ""
+ @State private var wallpaperItem: PhotosPickerItem?
+ @AppStorage("wallpaperDim") private var wallpaperDim = 0.25
+ @AppStorage("wallpaperFill") private var wallpaperFill = true
+ @State private var wallpaper: UIImage? = nil
+ private var wallpaperFile: URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("launcher-wallpaper.jpg") }
  @AppStorage("widgetBattery") private var widgetBattery = true
  @AppStorage("widgetDate") private var widgetDate = true
  @AppStorage("widgetNotes") private var widgetNotes = false
@@ -151,7 +157,7 @@ struct Home: View {
  }.padding(.horizontal,geo.size.width > 650 ? 20 : 12).padding(.vertical,8)
  .simultaneousGesture(DragGesture(minimumDistance:45).onEnded { v in if abs(v.translation.width) > abs(v.translation.height) { return }; if v.startLocation.y > geo.size.height * 0.75 && v.translation.height < -65 { drawer = true; folder = "" }; if v.startLocation.y < 85 && v.translation.height > 65 { control = true } })
  }.foregroundStyle(.white)
- }.onAppear { UIDevice.current.isBatteryMonitoringEnabled = true; if !reduceMotion && playfulEffects { withAnimation(.easeInOut(duration:8).repeatForever(autoreverses:true)) { animateBackground = true } } }.animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:drawer).animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:folder).fullScreenCover(isPresented:Binding(get:{webPage != nil},set:{if !$0 {webPage = nil}})) { if let url = webPage { LauncherBrowser(url:url,onHome:{webPage = nil}) } }.preferredColorScheme(.dark).alert("App öffnen",isPresented:Binding(get:{ !message.isEmpty },set:{ if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) }
+ }.onAppear { wallpaper = UIImage(contentsOfFile:wallpaperFile.path); UIDevice.current.isBatteryMonitoringEnabled = true; if !reduceMotion && playfulEffects { withAnimation(.easeInOut(duration:8).repeatForever(autoreverses:true)) { animateBackground = true } } }.animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:drawer).animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:folder).fullScreenCover(isPresented:Binding(get:{webPage != nil},set:{if !$0 {webPage = nil}})) { if let url = webPage { LauncherBrowser(url:url,onHome:{webPage = nil}) } }.onChange(of:wallpaperItem) { item in Task { if let data = try? await item?.loadTransferable(type:Data.self), let original = UIImage(data:data) { let ratio = min(1,2400 / max(original.size.width,original.size.height)); let size = CGSize(width:original.size.width * ratio,height:original.size.height * ratio); let resized = UIGraphicsImageRenderer(size:size).image { _ in original.draw(in:CGRect(origin:.zero,size:size)) }; if let jpeg = resized.jpegData(compressionQuality:0.85) { try? jpeg.write(to:wallpaperFile,options:.atomic); wallpaper = resized } } } }.preferredColorScheme(.dark).alert("App öffnen",isPresented:Binding(get:{ !message.isEmpty },set:{ if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) }
  .sheet(item:$shortcutApp) { app in NavigationStack { Form {
  Section("System-App verbinden") { Text("Erstelle in Apples Kurzbefehle-App einen Kurzbefehl mit der Aktion App öffnen und wähle " + app.name + ". Gib hier denselben Namen ein."); TextField("Name des Kurzbefehls",text:$shortcutName); Button("Kurzbefehle öffnen") { if let url = URL(string:"shortcuts://") { openURL(url) } }; Button("Verknüpfung speichern") { let name = shortcutName.trimmingCharacters(in:.whitespacesAndNewlines); guard !name.isEmpty else { return }; var links = systemShortcuts; links[app.name] = name; shortcutData = (try? JSONEncoder().encode(links)) ?? Data(); shortcutApp = nil }; Button("Verknüpfung entfernen",role:.destructive) { var links = systemShortcuts; links.removeValue(forKey:app.name); shortcutData = (try? JSONEncoder().encode(links)) ?? Data(); shortcutApp = nil } }
  }.navigationTitle(app.name).toolbar { Button("Schließen") { shortcutApp = nil } } } }
@@ -167,6 +173,7 @@ struct Home: View {
  .onChange(of:scenePhase) { phase in if phase == .active && resetOnReturn && webPage == nil && shortcutApp == nil && !settings && !systemMode { drawer = false; folder = ""; search = "" } }
  .sheet(isPresented:$settings) { NavigationStack { Form {
  Section("Systemlauncher") { Toggle("Beim Zurückkehren Startseite anzeigen",isOn:$resetOnReturn) }
+ Section("Hintergrundbild") { PhotosPicker(selection:$wallpaperItem,matching:.images) { Label("Foto aus Mediathek auswählen",systemImage:"photo") }; Toggle("Bildschirm ausfüllen",isOn:$wallpaperFill); Slider(value:$wallpaperDim,in:0...0.75) { Text("Abdunklung") }; Button("Standardhintergrund wiederherstellen",role:.destructive) { try? FileManager.default.removeItem(at:wallpaperFile); wallpaper = nil; wallpaperItem = nil } }
  Section("Widgets") { Toggle("Uhrzeit",isOn:$showClock); Toggle("Akku",isOn:$widgetBattery); Toggle("Datum",isOn:$widgetDate); Toggle("Notiz",isOn:$widgetNotes); Toggle("Sobotec Schnellstart",isOn:$widgetQuickApps); Text("Widgets werden innerhalb des Launchers angezeigt. iOS-Systemwidgets anderer Apps können hier nicht direkt eingebettet werden.") }
  Section("Design") { Picker("Akzentfarbe",selection:$accent) { Text("Cyan").tag(0); Text("Violett").tag(1); Text("Pink").tag(2); Text("Grün").tag(3); Text("Grau").tag(4); Text("Orange").tag(5) }; Toggle("Große Symbole",isOn:$large); Toggle("Spielerische Effekte",isOn:$playfulEffects); Picker("Raster",selection:$columns) { Text("3 Spalten").tag(3); Text("4 Spalten").tag(4); Text("5 Spalten").tag(5) }; Toggle("App-Namen ausblenden",isOn:$hideNames); Toggle("Uhr-Widget",isOn:$showClock); Toggle("Alphabetisch sortieren",isOn:$sortApps) }
  Section("Ausgeblendete Apps") { ForEach(hiddenNames,id:\.self) { name in Button("Einblenden: " + name) { hiddenApps = hiddenNames.filter { $0 != name }.joined(separator:";") } } }
