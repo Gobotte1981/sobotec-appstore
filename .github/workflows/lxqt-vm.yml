@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 360
     steps:
       - name: Fetch UTM
-        run: git clone --recurse-submodules https://github.com/utmapp/UTM.git upstream
+        run: git clone --branch v4.7.5 --recurse-submodules https://github.com/utmapp/UTM.git upstream
       - name: Dependencies
         run: |
           brew install bison pkg-config gettext glib-utils libgpg-error nasm make meson cmake llvm spirv-llvm-translator spirv-tools spirv-headers glslang libxcb libxrandr ldid dpkg
