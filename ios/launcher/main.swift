@@ -33,6 +33,10 @@ struct Home: View {
  func toggleDock(_ app:Entry) { var names = dockNames.split(separator:";").map(String.init); if names.contains(app.name) { names.removeAll { $0 == app.name } } else { if names.count >= 4 { names.removeFirst() }; names.append(app.name) }; dockNames = names.joined(separator:";") }
  @State private var folder = ""
  @State private var settings = false
+ @State private var systemMode = false
+ @State private var guidedStatus = ""
+ @Environment(\.scenePhase) private var scenePhase
+ @AppStorage("resetOnReturn") private var resetOnReturn = true
  @State private var message = ""
  @State private var newName = ""
  @State private var shortcutApp: Entry? = nil
@@ -103,7 +107,7 @@ struct Home: View {
  RadialGradient(colors:[Color(red:0.208,green:0.141,blue:0.302),.clear],center:.trailing,startRadius:0,endRadius:geo.size.width * 0.65)
  }.ignoresSafeArea()
  VStack(spacing:geo.size.width > 650 ? 22 : 14) {
- HStack { VStack(alignment:.leading,spacing:4) { Text("SOBOTEC ALLROUND · FUTURE EDITION").font(.system(size:10,weight:.semibold)).tracking(1).foregroundStyle(Color(red:0.72,green:0.77,blue:0.85)); Text("Launcher.").font(.system(size:geo.size.width > 650 ? 56 : 38,weight:.bold)).tracking(-2) }; Spacer(); Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
+ HStack { VStack(alignment:.leading,spacing:4) { Text("SOBOTEC ALLROUND · FUTURE EDITION").font(.system(size:10,weight:.semibold)).tracking(1).foregroundStyle(Color(red:0.72,green:0.77,blue:0.85)); Text("Launcher.").font(.system(size:geo.size.width > 650 ? 56 : 38,weight:.bold)).tracking(-2) }; Spacer(); Button { systemMode = true } label: { Image(systemName:"house.circle").font(.title2) }; Button { control = true } label: { Image(systemName:"switch.2").font(.title2) }; Button { settings = true } label: { Image(systemName:"slider.horizontal.3").font(.title2) } }
  if showClock && !drawer && search.isEmpty {
  VStack(alignment:.leading,spacing:4) {
  TimelineView(.periodic(from:Date(),by:30)) { context in Text(context.date,style:.time).font(.system(size:65,weight:.light,design:.rounded)) }
@@ -141,10 +145,18 @@ struct Home: View {
  .sheet(item:$shortcutApp) { app in NavigationStack { Form {
  Section("System-App verbinden") { Text("Erstelle in Apples Kurzbefehle-App einen Kurzbefehl mit der Aktion App öffnen und wähle " + app.name + ". Gib hier denselben Namen ein."); TextField("Name des Kurzbefehls",text:$shortcutName); Button("Kurzbefehle öffnen") { if let url = URL(string:"shortcuts://") { openURL(url) } }; Button("Verknüpfung speichern") { let name = shortcutName.trimmingCharacters(in:.whitespacesAndNewlines); guard !name.isEmpty else { return }; var links = systemShortcuts; links[app.name] = name; shortcutData = (try? JSONEncoder().encode(links)) ?? Data(); shortcutApp = nil }; Button("Verknüpfung entfernen",role:.destructive) { var links = systemShortcuts; links.removeValue(forKey:app.name); shortcutData = (try? JSONEncoder().encode(links)) ?? Data(); shortcutApp = nil } }
  }.navigationTitle(app.name).toolbar { Button("Schließen") { shortcutApp = nil } } } }
+ .sheet(isPresented:$systemMode) { NavigationStack { Form {
+ Section("Startoberfläche") { Toggle("Beim Zurückkehren Startseite anzeigen",isOn:$resetOnReturn); Text("iOS erlaubt keinen Ersatz des System-Homescreens. Die Option setzt nur die Ansicht innerhalb des Launchers zurück.") }
+ Section("Automatische Rückkehr") { Text("In Kurzbefehle → Automation → App eine App auswählen, Wird geschlossen und Sofort ausführen wählen. Aktion App öffnen hinzufügen und Sobotec Launcher auswählen."); Button("Kurzbefehle öffnen") { if let url = URL(string:"shortcuts://") { openURL(url) } } }
+ Section("Geführter Zugriff") { Text("In iOS Einstellungen → Bedienungshilfen → Geführter Zugriff aktivieren. Danach Launcher öffnen und die Seitentaste beziehungsweise Home-Taste dreimal drücken."); Button("App-Einstellungen öffnen") { if let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) } } }
+ Section("MDM / Kiosk") { Text("Ein beaufsichtigtes Gerät kann durch seine MDM-Verwaltung im Einzel-App-Modus auf de.sobotec.launcher festgelegt werden. Dies verhindert die normale Nutzung anderer Apps. Keine automatische Aktivierung.") }
+ }.navigationTitle("Systemlauncher").toolbar { Button("Fertig") { systemMode = false } } } }
  .sheet(isPresented:$control) { NavigationStack { Form {
  Section("Kontrollzentrum") { Slider(value:$brightness,in:0...1).onChange(of:brightness) { value in UIScreen.main.brightness = CGFloat(value) }; Toggle("Uhr-Widget",isOn:$showClock); Toggle("App-Namen ausblenden",isOn:$hideNames); Button("iOS App-Einstellungen öffnen") { if let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) } } }
  }.navigationTitle("Kontrollzentrum").toolbar { Button("Fertig") { control = false } } }.presentationDetents([.medium,.large]) }
+ .onChange(of:scenePhase) { phase in if phase == .active && resetOnReturn && webPage == nil && shortcutApp == nil && !settings && !systemMode { drawer = false; folder = ""; search = "" } }
  .sheet(isPresented:$settings) { NavigationStack { Form {
+ Section("Systemlauncher") { Toggle("Beim Zurückkehren Startseite anzeigen",isOn:$resetOnReturn) }
  Section("Design") { Picker("Akzentfarbe",selection:$accent) { Text("Cyan").tag(0); Text("Violett").tag(1); Text("Pink").tag(2); Text("Grün").tag(3); Text("Grau").tag(4); Text("Orange").tag(5) }; Toggle("Große Symbole",isOn:$large); Toggle("Spielerische Effekte",isOn:$playfulEffects); Picker("Raster",selection:$columns) { Text("3 Spalten").tag(3); Text("4 Spalten").tag(4); Text("5 Spalten").tag(5) }; Toggle("App-Namen ausblenden",isOn:$hideNames); Toggle("Uhr-Widget",isOn:$showClock); Toggle("Alphabetisch sortieren",isOn:$sortApps) }
  Section("Ausgeblendete Apps") { ForEach(hiddenNames,id:\.self) { name in Button("Einblenden: " + name) { hiddenApps = hiddenNames.filter { $0 != name }.joined(separator:";") } } }
  Section("App hinzufügen") { TextField("App-Name",text:$newName); TextField("URL oder App-Link",text:$newURL).textInputAutocapitalization(.never).autocorrectionDisabled(); Button("Speichern") { if !newName.isEmpty, let u = URL(string:newURL), u.scheme != nil, !all.contains(where:{$0.name == newName}) { var list = (try? JSONDecoder().decode([Entry].self,from:customData)) ?? []; list.append(Entry(name:newName,icon:"app.fill",url:newURL,group:"Eigene",color:1)); customData = (try? JSONEncoder().encode(list)) ?? Data(); newName = ""; newURL = "" } } }
