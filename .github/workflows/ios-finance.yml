@@ -1,4 +1,4 @@
-name: Finance PRO iOS build
+name: Finance PRO unsigned IPA
 "on":
   workflow_dispatch:
   push:
@@ -8,7 +8,7 @@ name: Finance PRO iOS build
       - 'ios/finance/**'
 concurrency:
   group: finance-ios-build
-  cancel-in-progress: true
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -96,130 +96,4 @@ jobs:
         with:
           name: Sobotec-Finance-PRO-unsigned
           path: Sobotec-Finance-PRO.ipa
-      - name: Sign and verify
-        env:
-          CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
-          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          STORE_PROFILE: ${{ secrets.PROFILE_APPSTORE_BASE64 }}
-          NAV_PROFILE: ${{ secrets.PROFILE_FINANCE_BASE64 }}
-          FUSION_PROFILE: ${{ secrets.PROFILE_FUSION_BASE64 }}
-          APP_NAME: ${{ matrix.app }}
-          BUNDLE: ${{ matrix.bundle }}
-        run: |2
-          set -euo pipefail
-          umask 077
-          APP=Payload/SobotecFinance.app
-          TMP=$(mktemp -d)
-          KC="$TMP/sign.keychain-db"
-          trap 'security delete-keychain "$KC" || true; rm -rf "$TMP"' EXIT
-          case "$APP_NAME" in
-            Sobotec-AppStore) PROFILE="$STORE_PROFILE";;
-            Sobotec-Finance-PRO) PROFILE="$NAV_PROFILE";;
-            Sobotec-Fusion) PROFILE="$FUSION_PROFILE";;
-          esac
-          test -n "$CERT" || { echo '::error::Apple certificate missing'; exit 1; }
-          test -n "$PROFILE" || { echo '::error::PROFILE_FINANCE_BASE64 missing: create Ad Hoc profile for de.sobotec.finance'; exit 1; }
-          printf '%s' "$CERT" | base64 -D > "$TMP/cert.p12"
-          printf '%s' "$PROFILE" | base64 -D > "$APP/embedded.mobileprovision"
-          security cms -D -i "$APP/embedded.mobileprovision" > "$TMP/profile.plist"
-          python3 - "$TMP/profile.plist" "$TMP/entitlements.plist" "$BUNDLE" <<'PY'
-          import plistlib,sys,datetime
-          p=plistlib.load(open(sys.argv[1],'rb'))
-          e=p['Entitlements']
-          assert p['ExpirationDate'] > datetime.datetime.utcnow(), 'Expired profile'
-          assert p.get('ProvisionedDevices'), 'Ad Hoc device profile required'
-          assert e['application-identifier'].split('.',1)[1] == sys.argv[3], 'Bundle mismatch'
-          assert not e.get('get-task-allow'), 'Distribution profile required'
-          plistlib.dump(e,open(sys.argv[2],'wb'))
-          PY
-          PASS=$(openssl rand -hex 24)
-          security create-keychain -p "$PASS" "$KC"
-          security unlock-keychain -p "$PASS" "$KC"
-          echo "Checking P12 password on runner"
-          export CERT_PASSWORD
-          if ! openssl pkcs12 -in "$TMP/cert.p12" -passin env:CERT_PASSWORD -noout; then
-            echo "::error::P12 validation failed on runner. Check both GitHub secrets."
-            exit 1
-          fi
-          echo "P12 password verified on runner"
-          openssl pkcs12 -in "$TMP/cert.p12" -passin env:CERT_PASSWORD -nodes -out "$TMP/identity.pem"
-          export IMPORT_PASSWORD="$(openssl rand -hex 24)"
-          openssl pkcs12 -export -in "$TMP/identity.pem" -out "$TMP/compatible.p12" -passout env:IMPORT_PASSWORD -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
-          rm -f "$TMP/identity.pem"
-          security import "$TMP/compatible.p12" -f pkcs12 -k "$KC" -P "$IMPORT_PASSWORD" -T /usr/bin/codesign
-          unset IMPORT_PASSWORD
-          echo "Compatible P12 imported"
-          echo "Configuring signing keychain"
-          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASS" "$KC" >/dev/null || { echo "::error::Cannot configure private key access"; exit 1; }
-          echo "Installing Apple WWDR intermediate certificates"
-          for G in G3 G4 G6; do
-            curl --fail --silent --show-error --location "https://www.apple.com/certificateauthority/AppleWWDRCA${G}.cer" -o "$TMP/wwdr-$G.cer"
-            if OUTPUT=$(security import "$TMP/wwdr-$G.cer" -k "$KC" 2>&1); then
-              echo "WWDR $G imported"
-            elif [[ "$OUTPUT" == *"already exists in the keychain"* ]]; then
-              echo "WWDR $G already present"
-            else
-              printf '%s\n' "$OUTPUT"
-              exit 1
-            fi
-          done
-          echo "Checking imported certificate type and validity"
-          security find-certificate -a -p "$KC" > "$TMP/certs.pem"
-          python3 - "$TMP/certs.pem" <<'PY'
-          import re,sys,subprocess
-          for cert in re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----',open(sys.argv[1]).read(),re.S):
-              result=subprocess.check_output(['openssl','x509','-noout','-subject','-issuer','-dates'],input=cert.encode()).decode()
-              subject=result.splitlines()[0]
-              kind=next((k for k in ['Apple Distribution','iPhone Distribution','Apple Development','iPhone Developer','Worldwide Developer Relations'] if k in subject),'Other certificate')
-              print(kind)
-              print('\n'.join(line for line in result.splitlines() if line.startswith(('notBefore=','notAfter='))))
-          PY
-          python3 - "$TMP/profile.plist" "$TMP/certs.pem" <<'PY'
-          import plistlib,sys,re,ssl,hashlib,subprocess
-          p=plistlib.load(open(sys.argv[1],'rb'))
-          expected={hashlib.sha256(c).digest() for c in p['DeveloperCertificates']}
-          certs=re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----',open(sys.argv[2]).read(),re.S)
-          matches=[c for c in certs if hashlib.sha256(ssl.PEM_cert_to_DER_cert(c)).digest() in expected]
-          print("Profile certificate matches imported certificate:", bool(matches))
-          if not matches:
-              sys.exit("P12 certificate does not match the provisioning profile. Export the correct Apple Distribution P12 or regenerate profiles for the correct certificate.")
-          for c in matches:
-              result=subprocess.check_output(['openssl','x509','-noout','-issuer','-text'],input=c.encode()).decode()
-              print("Apple distribution extension present:", '1.2.840.113635.100.6.1.4' in result)
-              print("Code signing usage present:", 'Code Signing' in result)
-          PY
-          echo "Checking distribution identity and certificate trust"
-          ID=$(security find-identity -v -p codesigning "$KC" | awk '/Apple Distribution|iPhone Distribution/{print $2;exit}')
-          if [ -z "$ID" ]; then
-            echo "::error::No valid Apple Distribution identity found. Check certificate type, expiration and Apple intermediate CA trust."
-            security find-identity -p codesigning "$KC" | sed -E 's/[A-Fa-f0-9]{40}/[fingerprint hidden]/g; s/"[^"]*"/"[identity hidden]"/g'
-            exit 1
-          fi
-          python3 - "$TMP/profile.plist" "$ID" <<'PY'
-          import plistlib,sys,hashlib
-          p=plistlib.load(open(sys.argv[1],'rb'))
-          assert sys.argv[2].upper() in [hashlib.sha1(c).hexdigest().upper() for c in p['DeveloperCertificates']], 'Signing certificate does not match provisioning profile'
-          PY
-          echo "Certificate matches provisioning profile"
-          codesign --force --sign "$ID" --keychain "$KC" --entitlements "$TMP/entitlements.plist" "$APP"
-          codesign --verify --deep --strict "$APP"
-          zip -qr "$APP_NAME-signed.ipa" Payload
-          unzip -t "$APP_NAME-signed.ipa" >/dev/null
-      - name: Upload signed IPA to private R2
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          AWS_DEFAULT_REGION: auto
-          APP_NAME: ${{ matrix.app }}
-        run: |2
-          set -euo pipefail
-          test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" && test -n "$R2_ENDPOINT"
-          [[ "$R2_ENDPOINT" == https://*.r2.cloudflarestorage.com ]]
-          aws --version
-          aws s3 cp "$APP_NAME-signed.ipa" "s3://sobotec-ios/signed/$APP_NAME.ipa" --endpoint-url "$R2_ENDPOINT" --content-type application/octet-stream --only-show-errors
-          aws s3api head-object --bucket sobotec-ios --key "signed/$APP_NAME.ipa" --endpoint-url "$R2_ENDPOINT" --query ContentLength --output text
-          echo "Private R2 upload verified"
-
+          if-no-files-found: error
